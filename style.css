@@ -1,1 +1,2 @@
-/* UI is in Shadow DOM. Native message DOM is retained and temporary inline layout is restored on exit. */
+/* Isolated navigation UI lives in Shadow DOM. */
+#stsd-root::backdrop { background: transparent !important; pointer-events: none !important; }
