@@ -1,4 +1,4 @@
-# Story Directory / 剧情阅读器 v1.5.0 (Beta)
+# Story Directory / 剧情阅读器 v1.5.1 (Beta)
 
 SillyTavern native-message reader. Open an existing chat and choose 小说阅读. One character reply = one chapter. No model calls, no rewriting of message text, no upload of chat records. Native message nodes and their existing renderers are preserved.
 
@@ -10,7 +10,7 @@ Target: SillyTavern 1.13.0+ (not verified on every release). Extensions → Inst
 https://github.com/wang1111111-max/SillyTavern-Story-Directory.git
 ```
 
-Update existing installations in Manage Extensions, refresh the browser, and check that the version reads v1.5.0. The repository root must contain manifest.json, index.js and style.css.
+Update existing installations in Manage Extensions, refresh the browser, and check that the version reads v1.5.1. The repository root must contain manifest.json, index.js and style.css.
 
 ## 章节与目录 / Chapters and directory
 
@@ -36,7 +36,7 @@ Official API references: https://docs.sillytavern.app/for-contributors/writing-e
 - Reuse an existing native message when available. Otherwise request only the selected message from the current chat array using its actual zero-based ID, and create the host-native element via `updateMessageElement` when exposed, or `getContext().addOneMessage` with `forceId`, `scroll:false`, and `showSwipes:false`. The temporary node is attached under the original chat container, not copied into an isolated HTML viewer. It is removed when changing chapters or exiting, preserving the normal pagination window.
 - After creating the node, notify the host's `MORE_MESSAGES_LOADED` historical-render lifecycle (if available), allowing compatible extensions to render their own content. No new-message or generation events are emitted. The historical callback wait is bounded, and scripts may finish later. Third-party listeners may have their own side effects; full compatibility is not guaranteed.
 - Both hidden and normal messages follow this same route. Preserve original message IDs and Hide flags, pass a clone to the renderer, and guard the host's synchronous first-greeting text replacement. No `/unhide`, `/hide`, generation, chat save, or array insertion is performed by the plugin. The read-only interface is not a security sandbox for third-party scripts.
-- Only if native rendering is unavailable or cannot be displayed, use the isolated static formatter (or literal text), with active elements removed. Static fallback does not reconstruct dynamic Tavern Helper/MVU/iframe content. The existing 兼容阅读 button still permits manual static fallback. The status line identifies the current render mode.
+- Only if native rendering is unavailable or cannot be displayed, use the isolated static formatter (or literal text), with active elements removed. Static fallback does not reconstruct dynamic Tavern Helper/MVU/iframe content. The 兼容阅读 button rechecks native display first and uses static fallback only if native display fails. The status line identifies the current render mode.
 - Removed the diagnostic-information UI from settings and the chapter directory. All navigation, chapter classification, bookmarks, and search remain.
 
 ## 1.5.0 regression tests / 回归测试
@@ -44,3 +44,11 @@ Official API references: https://docs.sillytavern.app/for-contributors/writing-e
 Node syntax check and Chromium mock-host tests at 320, 390 and 1280 px. A synthetic 1,399-message / 700-character-chapter chat has only four recent DOM messages. The test jumps from the last chapter to the first, then a previously unrendered Hide floor, verifies a simulated asynchronous historical-render listener builds interactive details, forces a native failure and checks static fallback, and returns to a loaded Hide floor. Checks original serialized chat unchanged, no slash commands, no new-message event, no diagnostic button, temporary nodes cleaned on exit, and the original four message nodes restored. Both native API paths are mocked; no actual SillyTavern or Tavern Helper installation, physical phone, or real MVU/iframe rendering was tested. Minimum version remains the existing target (1.13.0+), not a guarantee.
 
 Upstream implementation reference: https://github.com/SillyTavern/SillyTavern/blob/release/public/script.js (native rendering and historical loading lifecycle).
+
+## 1.5.1 rendering isolation
+
+- Only reveal the selected message and, when necessary, one outer native message body. Never force hidden nested source or code containers visible. Prefer a rendered sibling containing an iframe when it has the same long text prefix as a source sibling that contains a code block. No message text is deleted or rewritten.
+- Prefer an existing native render in compatibility reading. Static fallback hides the entire native chat container and is only used if native display fails; no extra heading is inserted.
+- Track temporary duplicate/replacement nodes created during the bounded historical rendering callback and remove them when leaving the chapter. The native historical event is still emitted once per new floor for extension compatibility. Arbitrary third-party scripts may still append duplicate content inside a single visible body or after the callback; no generic destructive text deduplication is performed.
+
+Regression checks: Node syntax, prior 700-chapter mock-host regression and duplicate/hidden source wrapper, iframe reuse, duplicate temporary node cleanup tests at 320/390/1280 px all passed in Chromium. Actual third-party renderers and the reported phone theme remain unverified.

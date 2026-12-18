@@ -1,4 +1,4 @@
-// Story Directory 1.5.0 — isolated reader controls, native message rendering.
+// Story Directory 1.5.1 — isolated reader controls, native message rendering.
 (()=>{
 // Story Directory 1.2.1 — bundled parser, no secondary module request.
 // Read-only parser: no HTML execution, no chat writes.
@@ -41,7 +41,7 @@ function matches(row,q,filter,marks) {
   return `${row.scene} ${row.title} ${row.preview}`.toLowerCase().includes(query) || row.searchable.includes(query);
 }
 
-const VERSION='1.5.0', NS='st-story-dir';
+const VERSION='1.5.1', NS='st-story-dir';
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
 const context=()=>globalThis.SillyTavern?.getContext?.();
 const chatKey=c=>JSON.stringify([c?.characterId??null,c?.groupId??null,c?.chatId??null]);
@@ -68,7 +68,7 @@ const pageSize=40;
 const changed=new Map();
 const revealed=new Set(); let fallbackNode=null, fallbackId=-1, fallbackMode='none', attemptedId=-1, jumpRoute='none', nativeIssue='none';
 function clearReveal(){for(const n of revealed)restore(n);revealed.clear();}
-function clearFallback(){fallbackNode?.remove();fallbackNode=null;fallbackId=-1;fallbackMode='none';}
+function clearFallback(){if(fallbackNode){fallbackNode.remove();restore($('#chat'));}fallbackNode=null;fallbackId=-1;fallbackMode='none';}
 const expands={inset:['top','right','bottom','left'],margin:['margin-top','margin-right','margin-bottom','margin-left'],padding:['padding-top','padding-right','padding-bottom','padding-left'],flex:['flex-grow','flex-shrink','flex-basis']};
 function override(n,props){if(!n)return;let old=changed.get(n);if(!old){old=new Map();changed.set(n,old);}for(const [p,v] of Object.entries(props)){for(const prop of expands[p]||[p])if(!old.has(prop))old.set(prop,[n.style.getPropertyValue(prop),n.style.getPropertyPriority(prop)]);if(n.style.getPropertyValue(p)!==v||n.style.getPropertyPriority(p)!=='important')imp(n,p,v);}}
 function restore(n){const old=changed.get(n);if(!old)return;for(const [p,[v,priority]] of old){if(v)n.style.setProperty(p,v,priority);else n.style.removeProperty(p);}changed.delete(n);}
@@ -79,7 +79,9 @@ function generating(){return document.body?.getAttribute('data-generating')==='t
 function load(){try{const d=JSON.parse(localStorage.getItem(NS+':'+key)||'{}');active=Number.isInteger(d.active)?d.active:-1;marks=new Set((Array.isArray(d.marks)?d.marks:[]).filter(Number.isInteger));}catch{active=-1;marks=new Set();}}
 function save(){try{localStorage.setItem(NS+':'+key,JSON.stringify({active,marks:[...marks]}));}catch{}}
 function sync(){const c=context();if(!Array.isArray(c?.chat))throw Error('尚未读取到聊天，请先打开角色聊天。');const k=chatKey(c);if(k!==key){key=k;cached=[];page=0;load();}const names=characterNames(c), nameSig=JSON.stringify([...names].sort()), nextCache=[];let number=0;rows=c.chat.map((m,i)=>{const sig=[m?.mes,m?.name,m?.is_user,m?.is_system,m?.gen_finished,m?.extra?.model,m?.extra?.type,nameSig];const old=cached[i];const row=old&&sig.every((v,j)=>v===old.sig[j])?old.row:parseMessage(m,i,names);row.chapter=row.isChar?++number:0;nextCache.push({sig,row});return row;});cached=nextCache;if(!rows[active])active=-1;marks=new Set([...marks].filter(i=>rows[i]));return c;}
-function native(id){return $(`#chat .mes[mesid="${id}"]`);}
+function nativeNodes(id){return $$('#chat .mes[mesid="'+id+'"]');}
+function renderScore(n){return n.querySelectorAll('iframe').length*100+n.querySelectorAll('details,video,canvas').length*5;}
+function native(id){const nodes=nativeNodes(id);return nodes.sort((a,b)=>renderScore(b)-renderScore(a))[0]||null;}
 function chapters(){const a=rows.filter(r=>r.isChar);return a.length?a:rows;}
 function update(){const r=rows[active];current.textContent=r?`${r.chapter?'第 '+r.chapter+' 章 · ':''}#${r.id} ${r.title}`:'请选择章节';floor.max=String(Math.max(0,rows.length-1));if(root.activeElement!==floor)floor.value=r?String(r.id):'';prev.disabled=busy||!chapters().some(x=>x.id<active);next.disabled=busy||!chapters().some(x=>x.id>active);mark.disabled=busy||!r;mark.textContent=marks.has(active)?'★':'☆';mark.title=marks.has(active)?'取消收藏':'收藏';}
 function resultsForDrawer(){const q=search.value;return rows.filter(r=>matches(r,q,/^#\d+$/.test(q.trim())?'all':filter.value,marks));}
@@ -90,17 +92,46 @@ const actions='#chat .mes_buttons,#chat .mes_edit_buttons,#chat .mes_edit,#chat 
 function layout(){const sh=$('#sheld'),ch=$('#chat');if(!ch)throw Error('未找到酒馆原生 #chat 容器');document.body.classList.add('stsd-reading');ensureLayer();if(sh)override(sh,{position:'fixed',inset:'0',width:'100%','max-width':'none',height:'100dvh','max-height':'none',margin:'0',transform:'none',display:'flex','flex-direction':'column','z-index':'2147482000'});override(ch,{position:sh?'relative':'fixed',inset:sh?'auto':'0',flex:'1 1 auto','min-height':'0',height:sh?'auto':'100dvh','max-height':'none',width:'100%','max-width':'900px',margin:'0 auto',padding:`calc(${Math.max(122,Math.ceil(dock.getBoundingClientRect().height)+20)}px + env(safe-area-inset-top,0px)) 8px calc(16px + env(safe-area-inset-bottom,0px))`,'box-sizing':'border-box','overflow-y':'auto','overscroll-behavior':'contain','z-index':sh?'auto':'2147482000'});for(const n of $$('#top-bar,#form_sheld,#send_form,#extensionsMenu'))override(n,{display:'none'});for(const n of [$('#extensions_settings2'),$('#extensions_settings')]){const panel=n?.closest('.drawer-content');if(panel&&!panel.contains(ch))override(panel,{display:'none'});}}
 // The prompt exclusion flag is read only. Reveal only the selected native message and its standard wrappers.
 function revealHidden(n,display){const st=getComputedStyle(n);const props={};if(st.display==='none')props.display=display;if(st.visibility!=='visible')props.visibility='visible';if(Number(st.opacity)===0)props.opacity='1';if(st.contentVisibility==='hidden')props['content-visibility']='visible';if(st.maxHeight==='0px')props['max-height']='none';if(st.height==='0px'&&st.overflowY==='hidden'){props.height='auto';props['overflow-y']='visible';}if(Object.keys(props).length){revealed.add(n);override(n,props);}}
-function focusNative(id){const node=native(id);if(!node)throw Error(`原生楼层 #${id} 未加载`);clearReveal();clearFallback();layout();for(const n of $$('#chat .mes[mesid]')){if(n===node){restore(n);n.classList.add('stsd-selected');revealHidden(n,'flex');for(const wrapper of $$('.mes_block,.mes_text',n))revealHidden(wrapper,'block');}else{n.classList.remove('stsd-selected');override(n,{display:'none'});}}for(const n of $$(actions+',#chat #show_more_messages'))override(n,{display:'none'});const body=$('.mes_text',node);if(!node.getClientRects().length||node.getBoundingClientRect().height<=1||getComputedStyle(node).visibility!=='visible'||Number(getComputedStyle(node).opacity)===0||(rows[id]?.isSystem&&(!body||!body.getClientRects().length||body.getBoundingClientRect().height<=1||getComputedStyle(body).visibility!=='visible'||Number(getComputedStyle(body).opacity)===0||(!body.textContent.trim()&&!body.querySelector('iframe,img,video,svg,details')))))throw Error('目标楼层仍被主题隐藏');}
+// Do not reveal all .mes_text descendants. Renderers can deliberately retain hidden source copies.
+function visibleBox(n){if(!n)return false;const st=getComputedStyle(n);return st.display!=='none'&&st.visibility==='visible'&&Number(st.opacity)!==0&&st.contentVisibility!=='hidden'&&n.getClientRects().length>0&&n.getBoundingClientRect().height>1;}
+function outerBodies(node){return $$('.mes_text',node).filter(n=>!n.parentElement?.closest('.mes_text'));}
+function bodyHasContent(n){return !!(n.textContent.trim()||n.querySelector('iframe,img,video,svg,details,canvas'));}
+function prepareNative(node){
+ clearFallback();layout();
+ for(const n of $$('#chat .mes[mesid]')){if(n===node){restore(n);n.classList.add('stsd-selected');revealHidden(n,'flex');}else{n.classList.remove('stsd-selected');override(n,{display:'none'});}}
+ for(const n of $$(actions+',#chat #show_more_messages'))override(n,{display:'none'});
+}
+function focusNative(id){
+ const node=native(id);if(!node)throw Error(`原生楼层 #${id} 未加载`);
+ clearReveal();prepareNative(node);
+ const bodies=outerBodies(node);let shown=bodies.filter(n=>visibleBox(n)&&bodyHasContent(n));
+ // Only restore a single standard body if the whole message has no readable body.
+ // Never unhide a nested source/code block or an alternate hidden body alongside a visible one.
+ if(!shown.length&&bodies.length){
+   const body=[...bodies].sort((a,b)=>renderScore(b)-renderScore(a))[0];
+   const block=body.closest('.mes_block');if(block&&node.contains(block))revealHidden(block,'block');
+   revealHidden(body,'block');shown=bodies.filter(n=>visibleBox(n)&&bodyHasContent(n));
+ }
+ // Where two independent body wrappers contain an identical long source prefix and one
+ // has an actual iframe, prefer the rendered copy. Do not filter arbitrary prose or code.
+ if(shown.length>1){
+   const rich=shown.find(n=>n.querySelector('iframe'));
+   if(rich){const normalized=n=>n.textContent.replace(/\s+/g,' ').trim();const text=normalized(rich);
+     for(const other of shown){if(other===rich||other.querySelector('iframe')||!other.querySelector('pre,code'))continue;const raw=normalized(other);if(raw.length>=60&&text.length>=60&&raw.slice(0,Math.min(120,raw.length,text.length))===text.slice(0,Math.min(120,raw.length,text.length))){revealed.add(other);override(other,{display:'none'});}}
+   }
+ }
+ if(!visibleBox(node)||!bodies.some(n=>visibleBox(n)&&bodyHasContent(n)))throw Error('目标楼层仍被主题隐藏');
+}
 // Independent reader surface: no reliance on #chat visibility, scroll position, or lazy loading.
 // Native formatter returns the host's sanitized HTML. Keep it in a separate shadow tree,
 // remove active elements, never evaluate scripts, and keep a literal-text fallback.
 function focusFallback(id){
  clearReveal();clearFallback();
  const c=context(),m=c?.chat?.[id];if(!m)throw Error('楼层不存在');
- try{layout();for(const n of $$('#chat .mes[mesid]')){n.classList.remove('stsd-selected');override(n,{display:'none'});}for(const n of $$(actions+',#chat #show_more_messages'))override(n,{display:'none'});}catch(err){console.warn('[Story Directory] fallback layout:',err);}
+ try{layout();for(const n of $$('#chat .mes[mesid]')){n.classList.remove('stsd-selected');override(n,{display:'none'});}for(const n of $$(actions+',#chat #show_more_messages'))override(n,{display:'none'});override($('#chat'),{display:'none'});}catch(err){console.warn('[Story Directory] fallback layout:',err);}
  const panel=e('section','surface','');panel.id='stsd-fallback-message';panel.setAttribute('aria-label','只读章节');
  Object.assign(panel.style,{position:'absolute',top:`calc(${Math.max(126,Math.ceil(dock.getBoundingClientRect().height)+20)}px + env(safe-area-inset-top,0px))`,bottom:'max(8px, env(safe-area-inset-bottom,0px))',left:'max(6px, calc((100% - 900px)/2))',right:'max(6px, calc((100% - 900px)/2))',zIndex:'1',overflowY:'auto',overflowX:'hidden',padding:'12px',pointerEvents:'auto',overscrollBehavior:'contain',touchAction:'pan-y'});
- const note=e('p','meta','');panel.append(e('h3','',rows[id]?.title||`#${id}`),note);
+ const note=e('p','meta','');panel.append(note);
  const body=e('div');const inner=body.attachShadow({mode:'open'});const style=e('style','',`:host{display:block;min-width:0;overflow-wrap:anywhere;color:inherit;font:inherit;line-height:1.75}*{box-sizing:border-box;max-width:100%} .content{white-space:normal;overflow-wrap:anywhere} .literal{white-space:pre-wrap} pre{white-space:pre-wrap;overflow-wrap:anywhere} img,video{height:auto} details{margin:.6em 0} summary{cursor:pointer} a{color:inherit}`);inner.append(style);const text=e('div','content');inner.append(text);panel.append(body);
  fallbackMode='text';const raw=String(m.extra?.display_text||m.mes||'');
  if(typeof c?.messageFormatting==='function')try{
@@ -116,11 +147,12 @@ function focusFallback(id){
  fallbackNode=panel;fallbackId=id;root.append(panel);panel.scrollTop=0;
 }
 // One temporary native historical node at a time. Never push/splice chat or execute /hide or /unhide.
-let temporaryNode=null;
+let temporaryNode=null;const temporaryNodes=new Set();
 function removeTemporary(keepId=-1){
- if(!temporaryNode||Number(temporaryNode.getAttribute('mesid'))===keepId)return;
- for(const n of [...changed.keys()])if(n===temporaryNode||temporaryNode.contains(n)){restore(n);revealed.delete(n);}
- temporaryNode.remove();temporaryNode=null;
+ for(const node of temporaryNodes){if(Number(node.getAttribute('mesid'))===keepId)continue;
+   for(const n of [...changed.keys()])if(n===node||node.contains(n)){restore(n);revealed.delete(n);}
+   node.remove();temporaryNodes.delete(node);if(temporaryNode===node)temporaryNode=null;
+ }
 }
 function renderReadOnly(c,id,fn){
  // The host's first-greeting formatter can synchronously replace chat[0].mes.
@@ -149,19 +181,20 @@ async function loadNative(id,valid){
    const following=$$('.mes[mesid]',ch).find(n=>n!==created&&Number(n.getAttribute('mesid'))>id);
    if(following){if(created.nextElementSibling!==following||created.parentNode!==ch)ch.insertBefore(created,following);}
    else if(created.parentNode!==ch)ch.append(created);
-   temporaryNode=created;
-   try{focusNative(id);}catch(err){console.warn('[Story Directory] native visibility before history event:',err);}
+   temporaryNode=created;temporaryNodes.add(created);
+   try{clearReveal();prepareNative(created);}catch(err){console.warn('[Story Directory] native visibility before history event:',err);}
    const event=(c.eventTypes||c.event_types||{}).MORE_MESSAGES_LOADED;
    if(event&&typeof c.eventSource?.emit==='function'){
      // Historical rendering event only. Never emit MESSAGE_RECEIVED or fake generation events.
      try{await Promise.race([Promise.resolve(c.eventSource.emit(event)),delay(1800)]);}catch(err){console.warn('[Story Directory] history rendering listener:',err);}
    }
    if(!valid())return null;
+   for(const n of nativeNodes(id))if(!before.has(n))temporaryNodes.add(n);
    const live=native(id);if(live&&live!==created&&!before.has(live))temporaryNode=live;
    return live;
  }catch(err){
    if(created&&!before.has(created))created.remove();
-   if(temporaryNode===created)temporaryNode=null;
+   if(temporaryNode===created)temporaryNode=null;temporaryNodes.delete(created);
    for(const n of $$('.mes[mesid]',ch))if(!before.has(n)&&Number(n.getAttribute('mesid'))===id)n.remove();
    throw err;
  }
@@ -188,9 +221,9 @@ async function jump(id){
  finally{if(token===session){busy=false;render();}}
 }
 function step(dir){const a=chapters();const r=dir<0?[...a].reverse().find(x=>x.id<active):a.find(x=>x.id>active);if(r)return jump(r.id);}
-function buildUI(){root=shadowHost('stsd-root',document.body,true);launch=btn('📖 小说阅读',start,'surface launch');dock=e('section','surface dock');dock.hidden=true;current=e('span','current','请选择章节');status=e('div','status',lastStatus);status.setAttribute('aria-live','polite');const top=e('div','row');top.append(current,btn('退出阅读',exit));const nav=e('div','nav');prev=btn('← 上一章',()=>step(-1));next=btn('下一章 →',()=>step(1));nav.append(prev,btn('目录',openDrawer),next);const sub=e('div','jumpbar');floor=e('input','floor');floor.type='number';floor.min='0';floor.inputMode='numeric';floor.setAttribute('aria-label','楼层');floor.addEventListener('keydown',ev=>{if(ev.key==='Enter'){ev.preventDefault();jump(Number(floor.value));}});mark=btn('☆',()=>{if(active>=0){marks.has(active)?marks.delete(active):marks.add(active);save();update();}});sub.append(floor,btn('跳转',()=>jump(Number(floor.value))),mark);const statusRow=e('div','row');status.classList.add('grow');const compat=btn('兼容阅读',()=>{if(!reading||busy||!rows[active])return;focusFallback(active);jumpRoute='manual-'+fallbackMode;report(`#${active} · ${fallbackMode==='formatted'?'静态格式化':'只读原文'} · Hide 状态未修改`);});compat.title='原生消息被主题隐藏时，直接显示独立阅读内容';compat.style.whiteSpace='nowrap';statusRow.append(status,compat);dock.append(top,nav,statusRow);drawer=e('section','surface drawer');drawer.hidden=true;const head=e('div','head');head.append(e('strong','','章节目录'),btn('关闭',closeDrawer),btn('退出',exit));const filters=e('div','filters');search=e('input','grow');search.type='search';search.placeholder='标题 / 正文 / #楼层';filter=e('select');for(const [value,text] of [['chars','角色章节'],['all','全部楼层'],['theater','小剧场'],['marks','收藏']]){const o=e('option','',text);o.value=value;filter.append(o);}search.addEventListener('input',()=>{page=0;render();list.scrollTop=0;});filter.addEventListener('change',()=>{page=0;render();list.scrollTop=0;});filters.append(search,filter);count=e('div','meta count');drawerStatus=e('div','drawerstatus');drawerStatus.setAttribute('aria-live','polite');list=e('div','list');pager=e('span','meta');const footer=e('div','row space footer');backPage=btn('上一页',()=>{page--;render();list.scrollTop=0;});forwardPage=btn('下一页',()=>{page++;render();list.scrollTop=0;});footer.append(backPage,pager,forwardPage);drawer.append(head,filters,sub,count,drawerStatus,list,footer);root.append(launch,dock,drawer);}
+function buildUI(){root=shadowHost('stsd-root',document.body,true);launch=btn('📖 小说阅读',start,'surface launch');dock=e('section','surface dock');dock.hidden=true;current=e('span','current','请选择章节');status=e('div','status',lastStatus);status.setAttribute('aria-live','polite');const top=e('div','row');top.append(current,btn('退出阅读',exit));const nav=e('div','nav');prev=btn('← 上一章',()=>step(-1));next=btn('下一章 →',()=>step(1));nav.append(prev,btn('目录',openDrawer),next);const sub=e('div','jumpbar');floor=e('input','floor');floor.type='number';floor.min='0';floor.inputMode='numeric';floor.setAttribute('aria-label','楼层');floor.addEventListener('keydown',ev=>{if(ev.key==='Enter'){ev.preventDefault();jump(Number(floor.value));}});mark=btn('☆',()=>{if(active>=0){marks.has(active)?marks.delete(active):marks.add(active);save();update();}});sub.append(floor,btn('跳转',()=>jump(Number(floor.value))),mark);const statusRow=e('div','row');status.classList.add('grow');const compat=btn('兼容阅读',()=>{if(!reading||busy||!rows[active])return;const ok=focusFloor(active);report(`#${active} · ${ok?'原生渲染（保留小剧场）':fallbackMode==='formatted'?'静态格式化':'只读原文'} · Hide 状态未修改`);});compat.title='重新选择可见的原生渲染；无法显示时使用独立阅读';compat.style.whiteSpace='nowrap';statusRow.append(status,compat);dock.append(top,nav,statusRow);drawer=e('section','surface drawer');drawer.hidden=true;const head=e('div','head');head.append(e('strong','','章节目录'),btn('关闭',closeDrawer),btn('退出',exit));const filters=e('div','filters');search=e('input','grow');search.type='search';search.placeholder='标题 / 正文 / #楼层';filter=e('select');for(const [value,text] of [['chars','角色章节'],['all','全部楼层'],['theater','小剧场'],['marks','收藏']]){const o=e('option','',text);o.value=value;filter.append(o);}search.addEventListener('input',()=>{page=0;render();list.scrollTop=0;});filter.addEventListener('change',()=>{page=0;render();list.scrollTop=0;});filters.append(search,filter);count=e('div','meta count');drawerStatus=e('div','drawerstatus');drawerStatus.setAttribute('aria-live','polite');list=e('div','list');pager=e('span','meta');const footer=e('div','row space footer');backPage=btn('上一页',()=>{page--;render();list.scrollTop=0;});forwardPage=btn('下一页',()=>{page++;render();list.scrollTop=0;});footer.append(backPage,pager,forwardPage);drawer.append(head,filters,sub,count,drawerStatus,list,footer);root.append(launch,dock,drawer);}
 function entrances(){const settings=$('#extensions_settings2')||$('#extensions_settings');if(settings&&!$('#stsd-settings-host')){settingsRoot=shadowHost('stsd-settings-host',settings);const box=e('div','settings');settingStatus=e('span','status',lastStatus);box.append(e('strong','',`剧情阅读器 · Story Directory v${VERSION}`),btn('📖 进入小说阅读模式',start),settingStatus);settingsRoot.append(box);}const menu=$('#extensionsMenu');if(menu&&!$('#stsd-menu-host')){menuRoot=shadowHost('stsd-menu-host',menu);const m=e('div','menu');m.append(btn('📖 小说阅读 / Story Directory',start));menuRoot.append(m);}}
-function bind(){const c=context();if(!c?.eventSource?.on||bound===c.eventSource)return;bound=c.eventSource;const events=c.eventTypes||c.event_types||{};for(const n of ['CHAT_CHANGED','MESSAGE_DELETED','MESSAGE_EDITED','MESSAGE_SWIPED','MESSAGE_RECEIVED','MESSAGE_SENT','MORE_MESSAGES_LOADED'])if(events[n])bound.on(events[n],()=>{if(n==='CHAT_CHANGED'||n==='MESSAGE_DELETED'){if(reading)exit();cached=[];key='';if(n==='MESSAGE_DELETED'){marks.clear();active=-1;}}else if(reading&&!busy){clearTimeout(refreshTimer);refreshTimer=setTimeout(()=>{try{sync();if(rows[active]){if(fallbackId!==active||native(active))focusFloor(active);render();}}catch(err){exit();fail(err);}},100);}});}
+function bind(){const c=context();if(!c?.eventSource?.on||bound===c.eventSource)return;bound=c.eventSource;const events=c.eventTypes||c.event_types||{};for(const n of ['CHAT_CHANGED','MESSAGE_DELETED','MESSAGE_EDITED','MESSAGE_SWIPED','MESSAGE_RECEIVED','MESSAGE_SENT','MORE_MESSAGES_LOADED'])if(events[n])bound.on(events[n],()=>{if(n==='CHAT_CHANGED'||n==='MESSAGE_DELETED'){if(reading)exit();cached=[];key='';if(n==='MESSAGE_DELETED'){marks.clear();active=-1;}}else if(reading&&!busy){clearTimeout(refreshTimer);refreshTimer=setTimeout(()=>{try{sync();if(rows[active]){if(fallbackId!==active)focusFloor(active);render();}}catch(err){exit();fail(err);}},100);}});}
 function observe(){const ch=$('#chat');if(ch!==observedChat){chatObserver?.disconnect();observedChat=ch;if(ch){chatObserver=new MutationObserver(()=>{if(reading&&!busy){if(fallbackId===active)return;if(rows[active]){try{focusFloor(active);}catch(err){exit();fail(err);}}else{exit();report('聊天界面已变化，请重新进入阅读');}}});chatObserver.observe(ch,{childList:true});}}}
 function boot(){try{if(!document.body)return;if(!root)buildUI();entrances();bind();observe();if(reading)ensureLayer();if(reading&&generating()){exit();report('检测到酒馆生成，已退出阅读');}}catch(err){fail(err);}}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
