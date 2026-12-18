@@ -1,12 +1,14 @@
 {
-  "display_name": "剧情目录 · Story Directory",
+  "display_name": "Story Directory / 剧情阅读器",
   "loading_order": 99,
   "requires": [],
   "optional": [],
   "js": "index.js",
   "css": "style.css",
   "author": "Story Directory",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "minimum_client_version": "1.13.0",
-  "auto_update": false
+  "auto_update": false,
+  "homePage": "https://github.com/wang1111111-max/SillyTavern-Story-Directory",
+  "dependencies": []
 }
