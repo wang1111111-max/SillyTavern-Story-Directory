@@ -1,4 +1,4 @@
-# Story Directory / 剧情阅读器 v1.6.2 (Beta)
+# Story Directory / 剧情阅读器 v1.6.4 (Beta)
 
 SillyTavern native-message reader. Open an existing chat and choose 小说阅读. One character reply = one chapter. No model calls, no rewriting of message text, no upload of chat records. Native message nodes and their existing renderers are preserved.
 
@@ -10,7 +10,7 @@ Target: SillyTavern 1.13.0+ (not verified on every release). Extensions → Inst
 https://github.com/wang1111111-max/SillyTavern-Story-Directory.git
 ```
 
-Update existing installations in Manage Extensions, refresh the browser, and check that the version reads v1.6.2. The repository root must contain manifest.json, index.js and style.css.
+Update existing installations in Manage Extensions, refresh the browser, and check that the version reads v1.6.4. The repository root must contain manifest.json, index.js and style.css.
 
 ## 章节与目录 / Chapters and directory
 
@@ -74,7 +74,7 @@ Chromium mock host at 320, 390 and 1280px: hidden historical messages; 700-chapt
 ## 1.6.0 — 夜间护眼 / Night reading
 
 - Tap the moon/sun in the top reading bar to switch night reading on/off. The preference is saved locally and restored on the next reading session. Exiting reading always removes the dimming effect.
-- The reader's own controls and directory use a dark palette. A non-interactive dimming layer reduces brightness of the native reading surface by 38%, preserving native message formatting, CSS, iframe content and interactions. This is a gentle dimming mode, not a universal dark-theme recoloring of arbitrary custom cards.
+- The reader's own controls and directory use a dark palette. In v1.6.0–1.6.2 a dimming layer reduced native brightness by 38%; v1.6.3 replaced that layer with a scoped dark base; v1.6.4 removes all native color overrides.
 - No changes to rendering, chapter classification, Hide flags, message load limits, or the user's SillyTavern theme settings.
 
 Validation: Node syntax check; Chromium mock host at 320/390/1280 px (light OS theme), measured white native background dimmed to RGB 158,158,158, original theater background CSS unchanged, details interaction, directory jump to hidden history, next chapter, temporary node cleanup on exit, session preference restored using a mock storage adapter. Real device, actual theme and browser-persistent storage behavior still require testing.
@@ -96,3 +96,21 @@ Verification for 1.6.1: Node syntax check and Chromium mock-host regression at 3
 - Update only this extension from its settings. Requires the standard Git installation folder, host permissions and working server-side Git connectivity. Manual refresh applies the downloaded files. No rendering changes from 1.6.1.
 
 Validation: Chromium mock host: local/global target selection, up-to-date state, failed update and retry, missing installation, generation guard; the only update request targets this plugin. Existing U+C regression passed at 320/390/1280 px. Live server Git pull and Termux networking are not tested.
+
+## 1.6.3 — Night reading and historical HTML
+
+- The native reading surface now uses a scoped dark base and standard ST theme variables, rather than a gray overlay. It remains active on chapter changes and is removed on exit. Hard-coded colors in custom frontends may remain unchanged; no iframe content is rewritten.
+- Native chapter selection mounts and reveals the target U/C nodes before requesting the existing historical-render event, also for previously mounted messages with visible full HTML source and no iframe. Already rendered messages are reused. No synthetic new-message events.
+- Static text mode is explicitly current-chapter-only and warns that HTML/iframe frontends are not executed. The next chapter prefers native rendering.
+- Tavern Helper render depth, hidden-message filtering, regex depth and other renderer settings are independent of the reader. The reader does not silently change these or bypass them by executing arbitrary HTML scripts. If HTML is still missing, check the renderer settings (see https://n0vi028.github.io/JS-Slash-Runner-Doc/guide/基本用法/渲染器.html). A depth of 0 removes the Helper depth limit, but may increase resource usage.
+- 原生正文与静态文字共用夜间偏好；翻章不会恢复灰色遮罩。第三方前端固定配色仍保留。仅文字模式不运行动态小剧场；原生渲染优先。酒馆助手渲染深度是独立限制，插件不会擅自修改。
+
+Verification for 1.6.3: Node syntax check and Chromium mock-host tests at 320, 390 and 1280 px: existing and newly mounted HTML source rendered by a mock historical listener; native dark background persists through previous/next and paired reading; manual static mode returns to native on navigation; original chat unchanged and temporary nodes cleaned on exit. Real Tavern Helper, third-party skins and phones are not verified by these tests.
+
+## 1.6.4 — 仅插件夜间模式 / Controls-only night mode
+
+- 夜间模式仅切换阅读器顶部导航、底部翻章及目录的配色。保留酒馆原生正文、背景、字体颜色、用户美化、HTML 小剧场及 iframe 配色；不加遮罩、不降亮度、不反色、不覆盖 SmartTheme 变量。
+- 手动静态阅读正文也不随夜间开关改变配色；其局限仍与旧版相同。原生渲染、U+C 合读、Hide 历史跳转及独立更新逻辑保持 v1.6.3 不变。
+- Night mode applies only to the reader header, navigation and directory. Native themes, HTML and iframe contents are untouched. Static text keeps its existing palette. The preference is still saved locally.
+
+Verification for 1.6.4: Node syntax check and Chromium mock-host regression at 320, 390 and 1280 px. Checked dark header, bottom navigation and directory, unchanged custom native background and text colors and SmartTheme variables, native iframe rendering on historical jumps, U+C pairing, static panel palette unchanged by toggle, original chat unchanged and exit cleanup. Actual SillyTavern themes and physical phones still require validation.

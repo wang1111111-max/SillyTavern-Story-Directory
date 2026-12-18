@@ -1,4 +1,4 @@
-// Story Directory 1.6.2 — isolated reader controls, native message rendering.
+// Story Directory 1.6.4 — isolated reader controls, native message rendering.
 (()=>{
 // Story Directory 1.2.1 — bundled parser, no secondary module request.
 // Read-only parser: no HTML execution, no chat writes.
@@ -41,7 +41,7 @@ function matches(row,q,filter,marks) {
   return `${row.scene} ${row.title} ${row.preview}`.toLowerCase().includes(query) || row.searchable.includes(query);
 }
 
-const VERSION='1.6.2', NS='st-story-dir';
+const VERSION='1.6.4', NS='st-story-dir';
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
 const context=()=>globalThis.SillyTavern?.getContext?.();
 const chatKey=c=>JSON.stringify([c?.characterId??null,c?.groupId??null,c?.chatId??null]);
@@ -50,14 +50,14 @@ const css=`:host{color-scheme:light dark;--bg:#222630;--fg:#f4f5f7;--line:#5b637
 /* Compact top header; independent bottom page controls. */
 .dock{padding:5px 7px;display:flex;align-items:center;gap:6px;top:calc(4px + env(safe-area-inset-top,0px))}.dock .current{font-size:12px;line-height:1.3}.dock button{flex:0 0 auto;min-height:40px;padding:5px 9px;white-space:nowrap;font-size:13px}.turnbar{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(4px + env(safe-area-inset-bottom,0px));width:min(760px,calc(100% - 12px));padding:5px 7px;display:grid;gap:4px;z-index:3}.turnbar .turns{display:grid;grid-template-columns:1fr 1fr;gap:8px}.turnbar button{white-space:nowrap;min-height:44px;padding:7px}.turnbar .status{font-size:11px;line-height:1.3;max-height:2.6em;text-align:center}.turnbar .status:empty{display:none}.drawer .tools{display:flex;justify-content:flex-end;gap:6px}.drawer .tools button{min-height:36px;font-size:12px}.drawer .drawerstatus{max-height:3em}.drawer .count{margin:0}@media(max-width:360px){.dock{gap:4px;padding:4px}.dock button{padding:4px 6px;font-size:12px}.dock .current{font-size:11px}.turnbar{padding:4px}}`;
 // Night reading is presentation only: never touch native message/iframe styles.
-const nightCss=`:host([data-stsd-night]){--bg:#171b22;--fg:#e7e9ed;--line:#454d59;--muted:#aab3c1;--accent:#a3c6f5;color-scheme:dark}.night-veil{position:absolute;inset:0;z-index:0;background:rgba(0,0,0,.38);pointer-events:none!important;border:0;margin:0;padding:0}.night-veil[hidden]{display:none!important}:host([data-stsd-night]) .item[aria-current=true]{background:#28384d}.dock .night-toggle{min-width:40px;padding-inline:6px;font-size:17px;line-height:1;white-space:nowrap}.dock .night-toggle[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}@media(max-width:360px){.dock .night-toggle{min-width:34px;font-size:16px;padding-inline:4px}}`;
-let nightMode=false,nightToggle,nightVeil;
+const nightCss=`:host([data-stsd-night]) :is(.dock,.turnbar,.drawer){--bg:#171b22;--fg:#e7e9ed;--line:#454d59;--muted:#aab3c1;--accent:#a3c6f5;color-scheme:dark}:host([data-stsd-night]) .item[aria-current=true]{background:#28384d}.dock .night-toggle{min-width:40px;padding-inline:6px;font-size:17px;line-height:1;white-space:nowrap}.dock .night-toggle[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}@media(max-width:360px){.dock .night-toggle{min-width:34px;font-size:16px;padding-inline:4px}}`;
+let nightMode=false,nightToggle;
 try{nightMode=localStorage.getItem(NS+':night-mode')==='1';}catch{}
 function applyNight(){
- if(!root||!nightToggle||!nightVeil)return;
+ if(!root||!nightToggle)return;
  const enabled=reading&&nightMode;
  root.host.toggleAttribute('data-stsd-night',enabled);
- nightVeil.hidden=!enabled;
+ // Night mode is scoped to the reader navigation and directory only.
  nightToggle.textContent=nightMode?'☀':'☾';
  nightToggle.setAttribute('aria-pressed',String(nightMode));
  nightToggle.setAttribute('aria-label',nightMode?'关闭夜间模式':'开启夜间模式');
@@ -98,7 +98,7 @@ const expands={inset:['top','right','bottom','left'],margin:['margin-top','margi
 function override(n,props){if(!n)return;let old=changed.get(n);if(!old){old=new Map();changed.set(n,old);}for(const [p,v] of Object.entries(props)){for(const prop of expands[p]||[p])if(!old.has(prop))old.set(prop,[n.style.getPropertyValue(prop),n.style.getPropertyPriority(prop)]);if(n.style.getPropertyValue(p)!==v||n.style.getPropertyPriority(p)!=='important')imp(n,p,v);}}
 function restore(n){const old=changed.get(n);if(!old)return;for(const [p,[v,priority]] of old){if(v)n.style.setProperty(p,v,priority);else n.style.removeProperty(p);}changed.delete(n);}
 function restoreAll(){clearReveal();clearFallback();for(const n of [...changed.keys()])restore(n);document.body.classList.remove('stsd-reading');}
-function report(t){lastStatus=t;if(status)status.textContent=/操作失败|正在|不存在|静态格式化|只读原文|生成中|未找到|暂未就绪/.test(t)?t:'';if(drawerStatus)drawerStatus.textContent=t;if(settingStatus)settingStatus.textContent=t;}
+function report(t){lastStatus=t;if(status)status.textContent=/操作失败|正在|不存在|静态格式化|只读原文|生成中|未找到|暂未就绪|HTML 小剧场/.test(t)?t:'';if(drawerStatus)drawerStatus.textContent=t;if(settingStatus)settingStatus.textContent=t;}
 function fail(err){console.error('[Story Directory]',err);report('操作失败：'+(err?.message||String(err)));try{globalThis.toastr?.error?.(lastStatus,'Story Directory');}catch{}if(dock&&!dock.hidden)update();}
 function generating(){return document.body?.getAttribute('data-generating')==='true';}
 function load(){try{const d=JSON.parse(localStorage.getItem(NS+':'+key)||'{}');active=Number.isInteger(d.active)?d.active:-1;marks=new Set((Array.isArray(d.marks)?d.marks:[]).filter(Number.isInteger));}catch{active=-1;marks=new Set();}}
@@ -127,6 +127,15 @@ function bodyHasContent(n){return !!(n.textContent.trim()||n.querySelector('ifra
 // rendered content (without the leaked HTML source). Never rewrite the chat or iframe.
 const SOURCE_HTML=/<\s*(?:!doctype\s+html|\/?(?:html|head|body|script|style)\b)/i;
 function hasRawHtml(n){return SOURCE_HTML.test(n.textContent||'');}
+// Full HTML source in a native code block can indicate a renderer has not run.
+// Ordinary code samples and plain-text theaters are not treated as frontends.
+function pendingHtml(node){
+ if(!node?.isConnected)return false;
+ return [...node.querySelectorAll('.mes_text pre, .mes_text code')].some(n=>{
+   const t=n.textContent||'';
+   return visibleBox(n)&&/<(?:!doctype\s+html|html\b|body\b)/i.test(t)&&/<\/body\s*>/i.test(t);
+ });
+}
 function narrative(n){
  const excluded='pre,code,script,style,iframe,details,button,input,textarea,select,svg,video,audio,template';
  const walker=document.createTreeWalker(n,NodeFilter.SHOW_TEXT,{acceptNode(t){return t.parentElement?.closest(excluded)?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT;}});
@@ -255,7 +264,7 @@ function renderReadOnly(c,id,fn){
  const m=c.chat[id], raw=m.mes;
  try{return fn();}finally{if(id===0&&c.chat[id]===m&&m.mes!==raw)m.mes=raw;}
 }
-async function loadNative(id,valid,deferEvent=false){
+async function loadNative(id,valid){
  if(native(id))return native(id);
  const c=context(),ch=$('#chat'),m=c?.chat?.[id];
  if(!m||!ch)throw Error('楼层数据或聊天容器不可用');
@@ -277,17 +286,7 @@ async function loadNative(id,valid,deferEvent=false){
    if(following){if(created.nextElementSibling!==following||created.parentNode!==ch)ch.insertBefore(created,following);}
    else if(created.parentNode!==ch)ch.append(created);
    temporaryNode=created;temporaryNodes.add(created);
-   if(deferEvent)return created;
-   try{clearReveal();prepareNative(created);}catch(err){console.warn('[Story Directory] native visibility before history event:',err);}
-   const event=(c.eventTypes||c.event_types||{}).MORE_MESSAGES_LOADED;
-   if(event&&typeof c.eventSource?.emit==='function'){
-     // Historical rendering event only. Never emit MESSAGE_RECEIVED or fake generation events.
-     try{await Promise.race([Promise.resolve(c.eventSource.emit(event)),delay(1800)]);}catch(err){console.warn('[Story Directory] history rendering listener:',err);}
-   }
-   if(!valid())return null;
-   for(const n of nativeNodes(id))if(!before.has(n))temporaryNodes.add(n);
-   const live=native(id);if(live&&live!==created&&!before.has(live))temporaryNode=live;
-   return live;
+   return created;
  }catch(err){
    if(created&&!before.has(created))created.remove();
    if(temporaryNode===created)temporaryNode=null;temporaryNodes.delete(created);
@@ -315,15 +314,18 @@ async function jump(id){
  busy=true;attemptedId=id;jumpRoute='loading';nativeIssue='none';report(`正在加载 #${id}…`);update();for(const b of list.querySelectorAll('button'))b.disabled=true;
  try{
    removeTemporary(ids);
-   const pair=ids.length>1, before=new Set($$('#chat .mes[mesid]'));let added=false;
+   const before=new Set($$('#chat .mes[mesid]'));let added=false;
    for(const floorId of ids){
      if(!valid())return;
-     if(!native(floorId))try{await loadNative(floorId,valid,pair);added=true;}catch(err){nativeIssue=err?.message||String(err);console.warn('[Story Directory] native on-demand:',err);}
+     if(!native(floorId))try{await loadNative(floorId,valid);added=true;}catch(err){nativeIssue=err?.message||String(err);console.warn('[Story Directory] native on-demand:',err);}
    }
    if(!valid())return;
-   if(pair&&added){
-     // Notify historical-render listeners once for the whole reading unit, not once per message.
-     const nodes=ids.map(native).filter(Boolean);clearReveal();prepareNative(nodes);
+   // Reveal the selected unit before notifying renderers, including cached messages
+   // that have never received their HTML frontend. Do not re-render a ready iframe.
+   const nodes=ids.map(native).filter(Boolean);
+   clearReveal();prepareNative(nodes);
+   const needsHtml=nodes.some(n=>!n.querySelector('iframe')&&pendingHtml(n));
+   if(added||needsHtml){
      const c=context(),event=(c.eventTypes||c.event_types||{}).MORE_MESSAGES_LOADED;
      if(event&&typeof c.eventSource?.emit==='function')try{await Promise.race([Promise.resolve(c.eventSource.emit(event)),delay(1800)]);}catch(err){console.warn('[Story Directory] history rendering listener:',err);}
      if(!valid())return;
@@ -331,8 +333,8 @@ async function jump(id){
    }
    if(!valid())return;
    if(generating()){exit();return;}
-   const original=focusFloor(id);active=id;save();if($('#chat'))$('#chat').scrollTop=0;closeDrawer();
-   report(`${rows[id].chapter?'第 '+rows[id].chapter+' / '+chapters().length+' 章 · ':''}#${id}${rows[id].isSystem?' · Hide':''} · ${original?'原生渲染':fallbackMode==='pending'?'原生渲染暂未就绪':fallbackMode==='formatted'?'静态格式化':'只读原文'}`);
+   const original=focusFloor(id);active=id;save();applyNight();if($('#chat'))$('#chat').scrollTop=0;closeDrawer();
+   report(`${rows[id].chapter?'第 '+rows[id].chapter+' / '+chapters().length+' 章 · ':''}#${id}${rows[id].isSystem?' · Hide':''} · ${original?(ids.some(i=>{const n=native(i);return n&&!n.querySelector('iframe')&&pendingHtml(n);})?'原生渲染 · HTML 小剧场未完成（检查渲染深度）':'原生渲染'):fallbackMode==='pending'?'原生渲染暂未就绪':fallbackMode==='formatted'?'静态格式化':'只读原文'}`);
  }catch(err){if(valid()){if(rows[oldActive]){try{focusFloor(oldActive);}catch{}}openDrawer();fail(err);}}
  finally{if(token===session){busy=false;render();scheduleDuplicateCheck();}}
 }
@@ -347,8 +349,8 @@ function buildUI(){
  const filters=e('div','filters');search=e('input','grow');search.type='search';search.placeholder='标题 / 正文 / #楼层';filter=e('select');for(const [value,text] of [['chars','角色章节'],['all','全部楼层'],['theater','小剧场'],['marks','收藏']]){const o=e('option','',text);o.value=value;filter.append(o);}search.addEventListener('input',()=>{page=0;render();list.scrollTop=0;});filter.addEventListener('change',()=>{page=0;render();list.scrollTop=0;});filters.append(search,filter);
  const modeRow=e('div','row');const modeLabel=e('label','meta','阅读方式');modeLabel.htmlFor='stsd-read-mode';modeSelect=e('select','grow');modeSelect.id='stsd-read-mode';modeSelect.setAttribute('aria-label','阅读方式');for(const [v,t] of [['char','单楼层（默认 C）'],['pair','U+C 合读']]){const o=e('option','',t);o.value=v;modeSelect.append(o);}modeSelect.value=pairMode?'pair':'char';modeSelect.addEventListener('change',()=>setPairMode().catch(fail));modeRow.append(modeLabel,modeSelect);
  const sub=e('div','jumpbar');floor=e('input','floor');floor.type='number';floor.min='0';floor.inputMode='numeric';floor.setAttribute('aria-label','楼层');floor.addEventListener('keydown',ev=>{if(ev.key==='Enter'){ev.preventDefault();jump(Number(floor.value));}});mark=btn('☆',()=>{if(active>=0){marks.has(active)?marks.delete(active):marks.add(active);save();update();}});sub.append(floor,btn('跳转',()=>jump(Number(floor.value))),mark);
- const tools=e('div','tools');const compat=btn('重试原生渲染',()=>{if(!reading||busy||!rows[active])return;removeTemporary();return jump(active);});compat.title='重新加载当前章节的原生渲染';tools.append(compat,btn('仅文字阅读',()=>{if(!reading||busy||!rows[active])return;focusFallback(active);closeDrawer();report(`#${active} · 静态格式化（手动选择）`);}));
- count=e('div','meta count');drawerStatus=e('div','drawerstatus');drawerStatus.setAttribute('aria-live','polite');list=e('div','list');pager=e('span','meta');const footer=e('div','row space footer');backPage=btn('上一页',()=>{page--;render();list.scrollTop=0;});forwardPage=btn('下一页',()=>{page++;render();list.scrollTop=0;});footer.append(backPage,pager,forwardPage);drawer.append(head,modeRow,filters,sub,tools,count,drawerStatus,list,footer);nightVeil=e('div','night-veil');nightVeil.hidden=true;nightVeil.setAttribute('aria-hidden','true');root.append(e('style','',nightCss),nightVeil,launch,dock,turnbar,drawer);applyNight();
+ const tools=e('div','tools');const compat=btn('重试原生渲染',()=>{if(!reading||busy||!rows[active])return;return jump(active);});compat.title='重新加载当前章节的原生渲染';tools.append(compat,btn('仅文字（无 HTML 小剧场）',()=>{if(!reading||busy||!rows[active])return;if(!globalThis.confirm('仅文字阅读不会运行 HTML / iframe 小剧场，仅对当前章生效。继续？'))return;focusFallback(active);closeDrawer();report(`#${active} · 静态格式化（手动选择）`);}));
+ count=e('div','meta count');drawerStatus=e('div','drawerstatus');drawerStatus.setAttribute('aria-live','polite');list=e('div','list');pager=e('span','meta');const footer=e('div','row space footer');backPage=btn('上一页',()=>{page--;render();list.scrollTop=0;});forwardPage=btn('下一页',()=>{page++;render();list.scrollTop=0;});footer.append(backPage,pager,forwardPage);drawer.append(head,modeRow,filters,sub,tools,count,drawerStatus,list,footer);root.append(e('style','',nightCss),launch,dock,turnbar,drawer);applyNight();
  // Keep reading padding correct if status or mobile viewport changes the bar height.
  if(typeof ResizeObserver==='function'){const ro=new ResizeObserver(()=>{if(reading&&fallbackId<0)try{layout();}catch{}});ro.observe(dock);ro.observe(turnbar);}
 }
