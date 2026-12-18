@@ -1,0 +1,9 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Story Directory synthetic smoke test</title><link rel="stylesheet" href="../style.css"><style>body{background:#333;color:white}#chat{height:65vh;overflow:auto}.mes{padding:16px;border:1px solid #888;min-height:100px}</style>
+<div id="chat"></div><script type="module">
+const listeners=new Map();const events=['CHAT_CHANGED','MESSAGE_RECEIVED','MESSAGE_SENT','MESSAGE_EDITED','MESSAGE_DELETED','MESSAGE_SWIPED','CHARACTER_MESSAGE_RENDERED','USER_MESSAGE_RENDERED','GENERATION_STARTED','GENERATION_ENDED','GENERATION_STOPPED'];
+const chat=[{mes:'A normal reply'},{mes:'<Scene_Title>雨夜</Scene_Title><Content>正文</Content><RandomTheater>test</RandomTheater>'},{is_user:true,mes:'Continue'},{mes:'## Chapter 2: Dawn\nHello'}];
+const root=document.getElementById('chat');
+function render(id){const node=document.createElement('div');node.className='mes';node.setAttribute('mesid',id);node.textContent=chat[id].mes;const details=document.createElement('details');const summary=document.createElement('summary');summary.textContent='Native theater';details.append(summary,'Synthetic theater content');node.append(details);root.append(node);}
+render(3);window.mockEmit=(name)=>{for(const f of listeners.get(name)||[])f();};window.mockChat=chat;window.SillyTavern={getContext:()=>({chat,characterId:1,chatId:'synthetic',eventTypes:Object.fromEntries(events.map(x=>[x,x])),eventSource:{on(n,f){listeners.set(n,[...(listeners.get(n)||[]),f]);}},executeSlashCommandsWithOptions:async cmd=>{const id=Number(cmd.split(' ').at(-1));if(!root.querySelector(`[mesid="${id}"]`))render(id);}})};
+await import('../index.js');
+</script></html>

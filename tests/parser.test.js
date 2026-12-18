@@ -1,0 +1,8 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {buildIndex,parseMessage,matches} from '../parser.js';
+test('custom scene even if system flag is set',()=>{const r=parseMessage({is_system:true,mes:'<Slate><Scene_NO>42</Scene_NO><Scene_Title>月夜</Scene_Title></Slate><Content>故事正文</Content><RandomTheater>extra</RandomTheater>'},7);assert.equal(r.id,7);assert.equal(r.scene,'42');assert.equal(r.title,'月夜');assert.equal(r.theater,true);assert.equal(r.isScene,true);assert.equal(matches(r,'故事','scenes',new Set()),true);});
+test('ignores hidden reasoning and user-authored chapter headers',()=>{assert.equal(parseMessage({mes:'<thinking><Scene_Title>hidden</Scene_Title></thinking>hello'},0).isScene,false);assert.equal(parseMessage({is_user:true,mes:'## Chapter 1: test'},1).isScene,false);});
+test('Chinese and English headings, plain messages',()=>{const rows=buildIndex([{mes:'## 第一章：初遇\nHello'},{mes:'**Chapter 2: Night**\nWorld'},{mes:'A normal reply'},{mes:'<Chapter_Title>Return</Chapter_Title>'}]);assert.equal(rows[0].title,'第一章：初遇');assert.equal(rows[1].title,'Chapter 2: Night');assert.equal(rows[2].isScene,false);assert.equal(rows[3].isScene,true);assert.equal(matches(rows[2],'#2','all',new Set()),true);});
+test('search/filter/bookmarks preserve original IDs',()=>{const r=parseMessage({mes:'<Scene_Title>Test</Scene_Title>'},10);assert.equal(matches(r,'','marks',new Set([10])),true);assert.equal(matches(r,'#9','all',new Set()),false);assert.equal(matches(r,'','theater',new Set()),false);});
+test('malformed messages and HTML handled as text',()=>{assert.equal(buildIndex([null,{}]).length,2);assert.equal(parseMessage({mes:'<Scene_Title><img src=x onerror=alert(1)>Safe</Scene_Title>'},0).title,'Safe');});
