@@ -1,35 +1,32 @@
-# Story Directory / 剧情阅读器 v1.3.1 (Beta)
+# Story Directory / 剧情阅读器 v1.4.0 (Beta)
 
-SillyTavern 原生剧情阅读扩展。点击「小说阅读」即可切换为单章节只读界面；目录、上一章/下一章、楼层跳转、搜索、收藏与小剧场筛选。保留酒馆原生消息节点，不复制小剧场 HTML，不改写聊天内容，不调用模型或向第三方发送聊天记录。
+SillyTavern native-message reader. Open an existing chat and choose 小说阅读. One character reply = one chapter. No model calls, no rewriting of message text, no upload of chat records. Native message nodes and their existing renderers are preserved.
 
 ## 安装 / Installation
 
-SillyTavern 1.13.0+ (target, not fully verified). Extensions → Install extension → paste the repository URL:
+Target: SillyTavern 1.13.0+ (not verified on every release). Extensions → Install extension → paste:
 
 ```
 https://github.com/wang1111111-max/SillyTavern-Story-Directory.git
 ```
 
-已有版本在管理扩展中更新并刷新页面。请确认扩展设置显示 v1.3.1。GitHub 仓库根目录必须包含 manifest.json, index.js, style.css。
+Update existing installations in Manage Extensions, refresh the browser, and check that the version reads v1.4.0. The repository root must contain manifest.json, index.js and style.css.
 
-Open an existing chat, then click the floating 小说阅读 button or the entry in extension settings. On first launch, the reader prefers the latest currently rendered scene to avoid loading an entire long chat; on later visits it restores the saved floor. Use the directory or # floor input to choose any message. The "全部楼层" filter also includes messages with no explicit scene title. The chapter detection is heuristic, not AI segmentation.
+## 章节与目录 / Chapters and directory
 
-## v1.3.1 改动 / Changes
-
-- Navigation is now pinned to the top of the viewport. A manual browser popover promotes only the control layer (not the chat) to the top layer; older browsers fall back to a fixed root outside the body stacking context. The transparent layer leaves native message interactions accessible. Exit removes the popover and restores the previous layout. Directory includes floor jump, search, bookmarks and diagnostics.
-- Navigation layer mode and dock dimensions are included in diagnostics.
-
-
-- Shadow DOM isolates controls from theme CSS; floating controls, settings and menu entries have independent styles. Light/dark controls follow the browser color preference, not a particular ST skin.
-- Immediate reader status and visible errors in settings; diagnostic fields report context availability, number of indexed messages, rendered nodes, generation flag and slash API availability. No full chat text is included by design; review diagnostics before sharing.
-- Only the explicit host `data-generating=true` is used as a generation guard. No reliance on whether a stop button is visible. On versions not exposing that flag, generation detection may be incomplete; do not start reading while generating.
-- Uses original message DOM and the native `/chat-jump` command for older floors, with a bounded load-more fallback. Temporary layout properties are restored on exit. Loading historical nodes may increase memory usage. Extremely long or script-heavy chats may take time.
-- No required API key or third-party runtime dependency. Bookmarks/progress are browser-local, and not synced across devices.
+- Default chapter list and previous/next navigation are based on character replies, regardless of title format. User messages are excluded from chapter numbering, but can be opened using 全部楼层 or an exact #floor search. The original message ID is preserved and starts at zero.
+- Character replies flagged as system are retained when there is generation metadata or the sender matches a known character name. Actual system notices are normally excluded. Classification is heuristic for unusual imported chats; all floors remain accessible.
+- Scene_Title, Chapter_Title, Title, 标题, Markdown headings, numbered Chinese/English headings and short bold lines are optional title hints only. Untitled messages use a short plain-text preview as title; no tags are required. A message containing several headings still counts as one chapter.
+- On first launch, open the latest rendered character chapter, or load the latest chapter if none is rendered. Later visits restore saved character progress. Bookmarks and progress are browser-local.
+- The directory opens to the current chapter's page. It uses a compact two-line list, 40 entries per page, with independent scrolling. Search titles/body or enter #floor. Filters include character chapters, all floors, side-story tag matches and bookmarks. Filtering never changes chapter numbering or previous/next navigation.
+- Selecting a floor keeps the directory visible while loading. On success, it closes the directory and displays the original native message. On failure, it preserves the previous message when possible and shows a diagnostic message. Historical floors use native /chat-jump, then bounded load-more fallback. No chat data is modified by this extension.
 
 ## Compatibility / 兼容性
 
-The UI is theme-isolated, not a guarantee against arbitrary custom JavaScript or layouts that replace the native `#chat` / `.mes[mesid]` DOM. Dynamic helpers, MVU and custom message scripts are not reimplemented; their behavior depends on the installed host extension and its own lifecycle. Read-only mode hides standard editing/sending controls, not a security sandbox for arbitrary third-party scripts. Exit before editing or generating. If the renderer fails, exit and use normal chat.
+Controls use Shadow DOM and a manual popover top layer, with a fixed-position fallback. The original chat layout is temporarily adjusted and restored on exit. Third-party skins that change the native #chat or .mes[mesid] DOM, or arbitrary JS that intercepts events, may still conflict. Native helpers/MVU are not reimplemented. Read-only mode hides standard send/edit controls; it is not a security sandbox for arbitrary message scripts. Exit before editing or generating. The explicit data-generating=true marker is used for the generation guard; older hosts may not expose this flag. The reader does not require an API key or runtime dependencies.
 
-Verified for v1.3.1: JS syntax; Chromium mock ST page at widths 320, 390, 1280 with hostile CSS, a maximum-z-index theme blocker, transformed body stacking context, hit-testing navigation controls, previous/next chapter, directory selection, native details toggle, exit/restoration, actual generation flag, and missing context error. A 390px run with the Popover API disabled verified the fixed fallback. Not verified: live ST release installation, physical Android/iOS, arbitrary custom themes and third-party scripts. Report issues with ST version, browser, theme and diagnostic text, not private chats.
+Verified in v1.4.0: Node syntax and synthetic role/title tests; one private 716-message export (358 character chapters, including 350 system-marked character messages; export not distributed); Chromium mock ST at 320/390/1280px with hostile CSS and a 390px fallback; 747-message synthetic dataset with long titles, nonoverlapping list items, delayed historical jumps, visible error and restoration; native details interaction, previous/next and exit. These are simulated host tests, not live SillyTavern, physical Android/iOS, or universal theme verification.
+
+If a jump fails, use 诊断 and report ST version, browser, theme and diagnostic text. Do not share private chat records publicly.
 
 Official API references: https://docs.sillytavern.app/for-contributors/writing-extensions/ ; https://github.com/SillyTavern/SillyTavern/discussions/4043
