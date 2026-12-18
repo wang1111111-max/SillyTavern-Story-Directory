@@ -1,4 +1,4 @@
-# Story Directory / 剧情阅读器 v1.5.3 (Beta)
+# Story Directory / 剧情阅读器 v1.6.1 (Beta)
 
 SillyTavern native-message reader. Open an existing chat and choose 小说阅读. One character reply = one chapter. No model calls, no rewriting of message text, no upload of chat records. Native message nodes and their existing renderers are preserved.
 
@@ -10,7 +10,7 @@ Target: SillyTavern 1.13.0+ (not verified on every release). Extensions → Inst
 https://github.com/wang1111111-max/SillyTavern-Story-Directory.git
 ```
 
-Update existing installations in Manage Extensions, refresh the browser, and check that the version reads v1.5.3. The repository root must contain manifest.json, index.js and style.css.
+Update existing installations in Manage Extensions, refresh the browser, and check that the version reads v1.6.1. The repository root must contain manifest.json, index.js and style.css.
 
 ## 章节与目录 / Chapters and directory
 
@@ -70,3 +70,20 @@ Verified in Chromium mock hosts at 320, 390 and 1280 px: flat sibling-range dupl
 
 ### Regression checks (1.5.3)
 Chromium mock host at 320, 390 and 1280px: hidden historical messages; 700-chapter jumps; alternate sibling rendering; `display: contents`; delayed iframe; original theme color; duplicate chapter ranges; navigation and cleanup. Static rendering is an explicit opt-in when native rendering cannot be created or the reader requests it. These are simulated tests, not validation of all real SillyTavern themes or helper versions.
+
+## 1.6.0 — 夜间护眼 / Night reading
+
+- Tap the moon/sun in the top reading bar to switch night reading on/off. The preference is saved locally and restored on the next reading session. Exiting reading always removes the dimming effect.
+- The reader's own controls and directory use a dark palette. A non-interactive dimming layer reduces brightness of the native reading surface by 38%, preserving native message formatting, CSS, iframe content and interactions. This is a gentle dimming mode, not a universal dark-theme recoloring of arbitrary custom cards.
+- No changes to rendering, chapter classification, Hide flags, message load limits, or the user's SillyTavern theme settings.
+
+Validation: Node syntax check; Chromium mock host at 320/390/1280 px (light OS theme), measured white native background dimmed to RGB 158,158,158, original theater background CSS unchanged, details interaction, directory jump to hidden history, next chapter, temporary node cleanup on exit, session preference restored using a mock storage adapter. Real device, actual theme and browser-persistent storage behavior still require testing.
+
+## 1.6.1 — U+C 合读 / User + Character reading
+
+- 目录新增「阅读方式」：单楼层（默认 C）或 U+C 合读，浏览器记住偏好。全部楼层目录标记 U/C/系统，选择已配对的 U 或 C 都打开同一阅读单元。
+- 一个 Char 仍是一章；合读时附上自上一 Char 以来最近的 User 楼层（不重复分配）。无对应 U 的开场白或连续 C 单独显示；其他未配对的 U、系统楼层仍可通过全部楼层直接打开。
+- 按原始顺序展示 U 和 C，优先保留原生节点及美化，只按需创建当前组缺失的楼层，最多两个目标 ID；合读组的历史渲染事件批量通知一次。切换或退出释放插件临时节点。保留 Hide 状态、夜间模式、收藏、搜索与原有历史加载设置。
+- No extra AI calls. In paired mode, each character chapter is displayed with the most recent user message since the preceding character reply, if any. Unpaired messages can still be read individually in All Floors.
+
+Verification for 1.6.1: Node syntax check and Chromium mock-host regression at 320/390/1280 px with 1,399 messages (700 character chapters). Tests cover U+C selection, hidden historical pair, one history event per newly loaded pair, next/previous, U-floor jump, switching back to single-floor mode, night mode, native details interaction, original chat unchanged and temporary-node cleanup on exit. These are synthetic browser tests; real Tavern Helper/MVU and physical devices have not been re-tested.
