@@ -1,4 +1,4 @@
-# Story Directory / 剧情阅读器 v1.5.1 (Beta)
+# Story Directory / 剧情阅读器 v1.5.2 (Beta)
 
 SillyTavern native-message reader. Open an existing chat and choose 小说阅读. One character reply = one chapter. No model calls, no rewriting of message text, no upload of chat records. Native message nodes and their existing renderers are preserved.
 
@@ -10,7 +10,7 @@ Target: SillyTavern 1.13.0+ (not verified on every release). Extensions → Inst
 https://github.com/wang1111111-max/SillyTavern-Story-Directory.git
 ```
 
-Update existing installations in Manage Extensions, refresh the browser, and check that the version reads v1.5.1. The repository root must contain manifest.json, index.js and style.css.
+Update existing installations in Manage Extensions, refresh the browser, and check that the version reads v1.5.2. The repository root must contain manifest.json, index.js and style.css.
 
 ## 章节与目录 / Chapters and directory
 
@@ -52,3 +52,11 @@ Upstream implementation reference: https://github.com/SillyTavern/SillyTavern/bl
 - Track temporary duplicate/replacement nodes created during the bounded historical rendering callback and remove them when leaving the chapter. The native historical event is still emitted once per new floor for extension compatibility. Arbitrary third-party scripts may still append duplicate content inside a single visible body or after the callback; no generic destructive text deduplication is performed.
 
 Regression checks: Node syntax, prior 700-chapter mock-host regression and duplicate/hidden source wrapper, iframe reuse, duplicate temporary node cleanup tests at 320/390/1280 px all passed in Chromium. Actual third-party renderers and the reported phone theme remain unverified.
+
+## 1.5.2 — compact navigation & duplicate chapter ranges
+
+- The directory and exit controls stay in a compact top bar; previous/next are in a fixed bottom bar. The compatibility-reading control is inside the directory. No diagnostics UI. Reading content retains native styling.
+- For duplicate output within one native message body, compare substantial matching narrative across sibling ranges. If an earlier copy exposes HTML source and a later copy has corresponding rendered content, hide only the earlier range with reversible styles. Watch the active body for late insertions, without re-running the renderer. No modifications to original chat messages, Hide flags, or iframe contents. Intentionally repeated short phrases, unmatched code samples, and ambiguous duplicates are retained. Different renderer DOM layouts may not match this conservative rule.
+- 按 Char 楼层分章，保留 Hide 状态和历史加载上限；顶部目录/退出、底部上一章/下一章；兼容阅读收进目录。只有匹配到较长的重复正文且后份有实际渲染时，临时隐藏前份，退出后恢复。不删除聊天记录。
+
+Verified in Chromium mock hosts at 320, 390 and 1280 px: flat sibling-range duplication, nested duplicate wrappers, a delayed HTML/iframe insertion, original theater expansion, compatibility mode reuse, compact toolbar placement, restoration on exit and the 700-chapter jump regression. Syntax and ZIP integrity checked. The user's exact live theme and renderer DOM have not been inspected, so ambiguous duplication or other markup layouts may remain.
