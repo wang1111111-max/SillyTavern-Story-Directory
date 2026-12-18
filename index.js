@@ -1,4 +1,4 @@
-// Story Directory 1.5.2 — isolated reader controls, native message rendering.
+// Story Directory 1.5.3 — isolated reader controls, native message rendering.
 (()=>{
 // Story Directory 1.2.1 — bundled parser, no secondary module request.
 // Read-only parser: no HTML execution, no chat writes.
@@ -41,7 +41,7 @@ function matches(row,q,filter,marks) {
   return `${row.scene} ${row.title} ${row.preview}`.toLowerCase().includes(query) || row.searchable.includes(query);
 }
 
-const VERSION='1.5.2', NS='st-story-dir';
+const VERSION='1.5.3', NS='st-story-dir';
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
 const context=()=>globalThis.SillyTavern?.getContext?.();
 const chatKey=c=>JSON.stringify([c?.characterId??null,c?.groupId??null,c?.chatId??null]);
@@ -76,7 +76,7 @@ const expands={inset:['top','right','bottom','left'],margin:['margin-top','margi
 function override(n,props){if(!n)return;let old=changed.get(n);if(!old){old=new Map();changed.set(n,old);}for(const [p,v] of Object.entries(props)){for(const prop of expands[p]||[p])if(!old.has(prop))old.set(prop,[n.style.getPropertyValue(prop),n.style.getPropertyPriority(prop)]);if(n.style.getPropertyValue(p)!==v||n.style.getPropertyPriority(p)!=='important')imp(n,p,v);}}
 function restore(n){const old=changed.get(n);if(!old)return;for(const [p,[v,priority]] of old){if(v)n.style.setProperty(p,v,priority);else n.style.removeProperty(p);}changed.delete(n);}
 function restoreAll(){clearReveal();clearFallback();for(const n of [...changed.keys()])restore(n);document.body.classList.remove('stsd-reading');}
-function report(t){lastStatus=t;if(status)status.textContent=/操作失败|正在|不存在|静态格式化|只读原文|生成中|未找到/.test(t)?t:'';if(drawerStatus)drawerStatus.textContent=t;if(settingStatus)settingStatus.textContent=t;}
+function report(t){lastStatus=t;if(status)status.textContent=/操作失败|正在|不存在|静态格式化|只读原文|生成中|未找到|暂未就绪/.test(t)?t:'';if(drawerStatus)drawerStatus.textContent=t;if(settingStatus)settingStatus.textContent=t;}
 function fail(err){console.error('[Story Directory]',err);report('操作失败：'+(err?.message||String(err)));try{globalThis.toastr?.error?.(lastStatus,'Story Directory');}catch{}if(dock&&!dock.hidden)update();}
 function generating(){return document.body?.getAttribute('data-generating')==='true';}
 function load(){try{const d=JSON.parse(localStorage.getItem(NS+':'+key)||'{}');active=Number.isInteger(d.active)?d.active:-1;marks=new Set((Array.isArray(d.marks)?d.marks:[]).filter(Number.isInteger));}catch{active=-1;marks=new Set();}}
@@ -147,25 +147,46 @@ function pruneDuplicateBodies(node){
  const visit=(n,depth)=>{if(depth>5||duplicateHidden.has(n)||n.matches('pre,code,details,iframe,script,style,template')||getComputedStyle(n).display==='none')return;duplicateRanges(n);for(const child of [...n.children])if(child.children.length)visit(child,depth+1);};
  for(const body of bodies)visit(body,0);
 }
-function scheduleDuplicateCheck(){clearTimeout(duplicateTimer);const token=session,id=active;duplicateTimer=setTimeout(()=>{if(reading&&!busy&&session===token&&active===id&&fallbackId!==id){const node=native(id);if(node?.classList.contains('stsd-selected'))pruneDuplicateBodies(node);}},100);}
+function scheduleDuplicateCheck(){clearTimeout(duplicateTimer);const token=session,id=active;duplicateTimer=setTimeout(()=>{if(reading&&!busy&&session===token&&active===id&&fallbackId!==id){const node=native(id);if(node?.classList.contains('stsd-selected'))try{if(!readableNative(node)){report('原生渲染暂未就绪，可从目录重试');}else if(lastStatus==='原生渲染暂未就绪，可从目录重试'){report('原生渲染已就绪');}for(const body of outerBodies(node)){if(revealed.has(body)&&!narrative(body)&&$$('iframe,details,canvas',node).some(n=>!body.contains(n)&&visibleBox(n))){restore(body);revealed.delete(body);}}pruneDuplicateBodies(node);}catch(err){console.warn('[Story Directory] duplicate cleanup skipped:',err);}}},100);}
 function prepareNative(node){
  clearFallback();layout();
  for(const n of $$('#chat .mes[mesid]').filter(n=>!n.parentElement?.closest('.mes[mesid]'))){if(n===node){restore(n);n.classList.add('stsd-selected');revealHidden(n,'flex');}else{n.classList.remove('stsd-selected');override(n,{display:'none'});}}
  for(const n of $$(actions+',#chat #show_more_messages'))override(n,{display:'none'});
 }
+// Recognize real visible output even if a theme replaces .mes_text with an iframe,
+// sibling container, or display:contents wrapper. Never expose its hidden source.
+function readableNative(node){
+ if(!node?.isConnected)return false;
+ const scope=node.querySelector('.mes_block')||node;
+ for(const n of $$('.mes_text,iframe,details,img,video,canvas,svg',scope)){
+   if(n.matches('.mes_text')&&!bodyHasContent(n))continue;
+   if(visibleBox(n))return true;
+ }
+ const walker=document.createTreeWalker(scope,NodeFilter.SHOW_TEXT);
+ let t,seen=0;
+ while((t=walker.nextNode())&&seen++<1500){
+   const el=t.parentElement;if(!t.data.trim()||!el||el.closest('script,style,template,pre,code,button,.mes_buttons,.ch_name,.timestamp,.mesIDDisplay,.mes_reasoning,.mes_bias'))continue;
+   if(getComputedStyle(el).visibility!=='visible')continue;
+   const range=document.createRange();range.selectNodeContents(t);
+   if([...range.getClientRects()].some(r=>r.width>0&&r.height>0))return true;
+ }
+ return false;
+}
 function focusNative(id){
  const node=native(id);if(!node)throw Error(`原生楼层 #${id} 未加载`);
  clearReveal();prepareNative(node);
- const bodies=outerBodies(node);let shown=bodies.filter(n=>visibleBox(n)&&bodyHasContent(n));
- // Only restore a single standard body if the whole message has no readable body.
- // Never unhide a nested source/code block or an alternate hidden body alongside a visible one.
- if(!shown.length&&bodies.length){
-   const body=[...bodies].sort((a,b)=>renderScore(b)-renderScore(a))[0];
-   const block=body.closest('.mes_block');if(block&&node.contains(block))revealHidden(block,'block');
-   revealHidden(body,'block');shown=bodies.filter(n=>visibleBox(n)&&bodyHasContent(n));
+ // Only reveal standard wrappers when no actual rendered output is visible.
+ if(!readableNative(node)){
+   const bodies=outerBodies(node),block=node.querySelector('.mes_block');
+   if(block)revealHidden(block,'block');
+   if(!readableNative(node)&&bodies.length===1&&!node.querySelector('iframe')){
+     revealHidden(bodies[0],'block');
+   }
  }
- pruneDuplicateBodies(node);
- if(!visibleBox(node)||!bodies.some(n=>visibleBox(n)&&bodyHasContent(n)))throw Error('目标楼层仍被主题隐藏');
+ // Duplicate detection is optional presentation cleanup, never a condition of native rendering.
+ try{pruneDuplicateBodies(node);}catch(err){console.warn('[Story Directory] duplicate cleanup skipped:',err);}
+ // A zero-size .mes_text can be intentional or temporary. Keep the native node mounted.
+ return node;
 }
 // Independent reader surface: no reliance on #chat visibility, scroll position, or lazy loading.
 // Native formatter returns the host's sanitized HTML. Keep it in a separate shadow tree,
@@ -184,6 +205,7 @@ function focusFallback(id){
      const tpl=document.createElement('template');tpl.innerHTML=html;
      for(const n of tpl.content.querySelectorAll('script,iframe,frame,object,embed,form,input,button,textarea,select,link,meta,base,style'))n.remove();
      for(const n of tpl.content.querySelectorAll('*')){for(const a of [...n.attributes])if(/^on/i.test(a.name)||a.name==='srcdoc'||/^(href|src|xlink:href)$/i.test(a.name)&&/^\s*javascript:/i.test(a.value))n.removeAttribute(a.name);if(n.tagName==='A'){n.removeAttribute('href');n.removeAttribute('target');}}
+     for(const n of tpl.content.querySelectorAll('pre,code')){if(/<\s*(?:!doctype|html|script|style)\b/i.test(n.textContent)||/(?:\.[\w-]+\s*\{[^}]*[;:][^}]*\})/.test(n.textContent)){const target=n.closest('pre')||n;target.replaceWith(e('p','meta','[动态小剧场代码已省略；请重试原生渲染]'));}}
      text.append(tpl.content);if(text.textContent.trim()||text.querySelector('img,video,details,svg'))fallbackMode='formatted';
    }}
  }catch(err){console.warn('[Story Directory] formatter fallback:',err);nativeIssue+='; formatter-error';}
@@ -244,7 +266,15 @@ async function loadNative(id,valid){
    throw err;
  }
 }
-function focusFloor(id){try{focusNative(id);jumpRoute='native';return true;}catch(err){nativeIssue=err?.message||String(err);focusFallback(id);jumpRoute='isolated-'+fallbackMode;return false;}}
+function nativeUnavailable(id,reason){
+ clearReveal();clearFallback();layout();
+ for(const n of $$('#chat .mes[mesid]')){n.classList.remove('stsd-selected');override(n,{display:'none'});}
+ const panel=e('section','surface','');panel.id='stsd-fallback-message';
+ Object.assign(panel.style,{position:'absolute',top:`calc(${Math.max(52,Math.ceil(dock.getBoundingClientRect().height)+12)}px + env(safe-area-inset-top,0px))`,bottom:`calc(${Math.max(56,Math.ceil(turnbar.getBoundingClientRect().height)+12)}px + env(safe-area-inset-bottom,0px))`,left:'max(6px, calc((100% - 900px)/2))',right:'max(6px, calc((100% - 900px)/2))',overflowY:'auto',padding:'16px',pointerEvents:'auto'});
+ panel.append(e('h3','','原生渲染暂未就绪'),e('p','','没有自动切换成静态正文，以免丢失美化和小剧场。'),e('p','meta',reason||'请重试加载。'),btn('重试原生渲染',()=>jump(id)),btn('仅查看静态文字',()=>{focusFallback(id);report(`#${id} · 静态格式化（手动选择）`);}));
+ fallbackNode=panel;fallbackId=id;fallbackMode='pending';root.append(panel);
+}
+function focusFloor(id){try{focusNative(id);jumpRoute='native';return true;}catch(err){nativeIssue=err?.message||String(err);nativeUnavailable(id,nativeIssue);jumpRoute='native-unavailable';return false;}}
 function exit(){session++;reading=false;busy=false;clearTimeout(duplicateTimer);restoreAll();removeTemporary();$$('#chat .stsd-selected').forEach(n=>n.classList.remove('stsd-selected'));closeDrawer();dock.hidden=true;turnbar.hidden=true;launch.hidden=false;layerOff();const ch=$('#chat');if(ch)ch.scrollTop=previousScroll;report('已退出阅读模式');}
 async function start(){if(reading){openDrawer();return;}if(busy){report('正在打开阅读器');return;}try{sync();if(!rows.length)throw Error('请先打开有消息的聊天');if(generating())throw Error('酒馆当前报告正在生成，请结束后重试');if(!$('#chat'))throw Error('未找到原生聊天容器');previousScroll=$('#chat').scrollTop;reading=true;session++;launch.hidden=true;dock.hidden=false;turnbar.hidden=false;layerOn();report('正在准备阅读…');filter.value=rows.some(x=>x.isChar)?'chars':'all';search.value='';let target=rows[active]?.isChar?rows[active]:null;if(!target){const a=chapters();target=[...a].reverse().find(r=>native(r.id))||a[a.length-1];}layout();render();await jump(target.id);}catch(err){if(reading)exit();fail(err);}}
 async function jump(id){
@@ -261,7 +291,7 @@ async function jump(id){
    if(!valid())return;
    if(generating()){exit();return;}
    const original=focusFloor(id);active=id;save();if($('#chat'))$('#chat').scrollTop=0;closeDrawer();
-   report(`${rows[id].chapter?'第 '+rows[id].chapter+' / '+chapters().length+' 章 · ':''}#${id}${rows[id].isSystem?' · Hide':''} · ${original?'原生渲染':fallbackMode==='formatted'?'静态格式化':'只读原文'}`);
+   report(`${rows[id].chapter?'第 '+rows[id].chapter+' / '+chapters().length+' 章 · ':''}#${id}${rows[id].isSystem?' · Hide':''} · ${original?'原生渲染':fallbackMode==='pending'?'原生渲染暂未就绪':fallbackMode==='formatted'?'静态格式化':'只读原文'}`);
  }catch(err){if(valid()){if(rows[oldActive]){try{focusFloor(oldActive);}catch{}}openDrawer();fail(err);}}
  finally{if(token===session){busy=false;render();scheduleDuplicateCheck();}}
 }
@@ -275,17 +305,17 @@ function buildUI(){
  drawer=e('section','surface drawer');drawer.hidden=true;const head=e('div','head');head.append(e('strong','','章节目录'),btn('关闭',closeDrawer),btn('退出',exit));
  const filters=e('div','filters');search=e('input','grow');search.type='search';search.placeholder='标题 / 正文 / #楼层';filter=e('select');for(const [value,text] of [['chars','角色章节'],['all','全部楼层'],['theater','小剧场'],['marks','收藏']]){const o=e('option','',text);o.value=value;filter.append(o);}search.addEventListener('input',()=>{page=0;render();list.scrollTop=0;});filter.addEventListener('change',()=>{page=0;render();list.scrollTop=0;});filters.append(search,filter);
  const sub=e('div','jumpbar');floor=e('input','floor');floor.type='number';floor.min='0';floor.inputMode='numeric';floor.setAttribute('aria-label','楼层');floor.addEventListener('keydown',ev=>{if(ev.key==='Enter'){ev.preventDefault();jump(Number(floor.value));}});mark=btn('☆',()=>{if(active>=0){marks.has(active)?marks.delete(active):marks.add(active);save();update();}});sub.append(floor,btn('跳转',()=>jump(Number(floor.value))),mark);
- const tools=e('div','tools');const compat=btn('兼容阅读',()=>{if(!reading||busy||!rows[active])return;const ok=focusFloor(active);closeDrawer();report(`#${active} · ${ok?'原生渲染（保留小剧场）':fallbackMode==='formatted'?'静态格式化':'只读原文'} · Hide 状态未修改`);});compat.title='重新检查当前原生渲染，必要时回退静态阅读';tools.append(compat);
+ const tools=e('div','tools');const compat=btn('重试原生渲染',()=>{if(!reading||busy||!rows[active])return;removeTemporary();return jump(active);});compat.title='重新加载当前章节的原生渲染';tools.append(compat,btn('仅文字阅读',()=>{if(!reading||busy||!rows[active])return;focusFallback(active);closeDrawer();report(`#${active} · 静态格式化（手动选择）`);}));
  count=e('div','meta count');drawerStatus=e('div','drawerstatus');drawerStatus.setAttribute('aria-live','polite');list=e('div','list');pager=e('span','meta');const footer=e('div','row space footer');backPage=btn('上一页',()=>{page--;render();list.scrollTop=0;});forwardPage=btn('下一页',()=>{page++;render();list.scrollTop=0;});footer.append(backPage,pager,forwardPage);drawer.append(head,filters,sub,tools,count,drawerStatus,list,footer);root.append(launch,dock,turnbar,drawer);
  // Keep reading padding correct if status or mobile viewport changes the bar height.
  if(typeof ResizeObserver==='function'){const ro=new ResizeObserver(()=>{if(reading&&fallbackId<0)try{layout();}catch{}});ro.observe(dock);ro.observe(turnbar);}
 }
 
 function entrances(){const settings=$('#extensions_settings2')||$('#extensions_settings');if(settings&&!$('#stsd-settings-host')){settingsRoot=shadowHost('stsd-settings-host',settings);const box=e('div','settings');settingStatus=e('span','status',lastStatus);box.append(e('strong','',`剧情阅读器 · Story Directory v${VERSION}`),btn('📖 进入小说阅读模式',start),settingStatus);settingsRoot.append(box);}const menu=$('#extensionsMenu');if(menu&&!$('#stsd-menu-host')){menuRoot=shadowHost('stsd-menu-host',menu);const m=e('div','menu');m.append(btn('📖 小说阅读 / Story Directory',start));menuRoot.append(m);}}
-function bind(){const c=context();if(!c?.eventSource?.on||bound===c.eventSource)return;bound=c.eventSource;const events=c.eventTypes||c.event_types||{};for(const n of ['CHAT_CHANGED','MESSAGE_DELETED','MESSAGE_EDITED','MESSAGE_SWIPED','MESSAGE_RECEIVED','MESSAGE_SENT','MORE_MESSAGES_LOADED'])if(events[n])bound.on(events[n],()=>{if(n==='CHAT_CHANGED'||n==='MESSAGE_DELETED'){if(reading)exit();cached=[];key='';if(n==='MESSAGE_DELETED'){marks.clear();active=-1;}}else if(reading&&!busy){clearTimeout(refreshTimer);refreshTimer=setTimeout(()=>{try{sync();if(rows[active]){if(fallbackId!==active)focusFloor(active);render();}}catch(err){exit();fail(err);}},100);}});}
+function bind(){const c=context();if(!c?.eventSource?.on||bound===c.eventSource)return;bound=c.eventSource;const events=c.eventTypes||c.event_types||{};for(const n of ['CHAT_CHANGED','MESSAGE_DELETED','MESSAGE_EDITED','MESSAGE_SWIPED','MESSAGE_RECEIVED','MESSAGE_SENT','MORE_MESSAGES_LOADED'])if(events[n])bound.on(events[n],()=>{if(n==='CHAT_CHANGED'||n==='MESSAGE_DELETED'){if(reading)exit();cached=[];key='';if(n==='MESSAGE_DELETED'){marks.clear();active=-1;}}else if(reading&&!busy){clearTimeout(refreshTimer);refreshTimer=setTimeout(()=>{try{sync();if(rows[active]){if(fallbackId!==active){const n=native(active);if(n&&!n.classList.contains('stsd-selected'))focusNative(active);else scheduleDuplicateCheck();}render();}}catch(err){exit();fail(err);}},100);}});}
 function observe(){const ch=$('#chat');if(ch!==observedChat){chatObserver?.disconnect();observedChat=ch;if(ch){chatObserver=new MutationObserver(records=>{
  if(!reading||busy||fallbackId===active)return;
- if(records.some(r=>r.target===ch)){if(rows[active]){try{focusFloor(active);}catch(err){exit();fail(err);}}else{exit();report('聊天界面已变化，请重新进入阅读');}}
+ if(records.some(r=>r.target===ch)){if(rows[active]){const n=native(active);if(n){try{if(!n.classList.contains('stsd-selected'))focusNative(active);else scheduleDuplicateCheck();}catch(err){console.warn('[Story Directory] native refresh:',err);}}else report('原生楼层暂未就绪，请在目录中重试');}else{exit();report('聊天界面已变化，请重新进入阅读');}}
  else if(records.some(r=>{const node=r.target.nodeType===Node.ELEMENT_NODE?r.target:r.target.parentElement;return node?.closest('.stsd-selected');}))scheduleDuplicateCheck();
  });chatObserver.observe(ch,{childList:true,subtree:true,characterData:true});}}}
 

@@ -1,4 +1,4 @@
-# Story Directory / 剧情阅读器 v1.5.2 (Beta)
+# Story Directory / 剧情阅读器 v1.5.3 (Beta)
 
 SillyTavern native-message reader. Open an existing chat and choose 小说阅读. One character reply = one chapter. No model calls, no rewriting of message text, no upload of chat records. Native message nodes and their existing renderers are preserved.
 
@@ -10,7 +10,7 @@ Target: SillyTavern 1.13.0+ (not verified on every release). Extensions → Inst
 https://github.com/wang1111111-max/SillyTavern-Story-Directory.git
 ```
 
-Update existing installations in Manage Extensions, refresh the browser, and check that the version reads v1.5.2. The repository root must contain manifest.json, index.js and style.css.
+Update existing installations in Manage Extensions, refresh the browser, and check that the version reads v1.5.3. The repository root must contain manifest.json, index.js and style.css.
 
 ## 章节与目录 / Chapters and directory
 
@@ -60,3 +60,13 @@ Regression checks: Node syntax, prior 700-chapter mock-host regression and dupli
 - 按 Char 楼层分章，保留 Hide 状态和历史加载上限；顶部目录/退出、底部上一章/下一章；兼容阅读收进目录。只有匹配到较长的重复正文且后份有实际渲染时，临时隐藏前份，退出后恢复。不删除聊天记录。
 
 Verified in Chromium mock hosts at 320, 390 and 1280 px: flat sibling-range duplication, nested duplicate wrappers, a delayed HTML/iframe insertion, original theater expansion, compatibility mode reuse, compact toolbar placement, restoration on exit and the 700-chapter jump regression. Syntax and ZIP integrity checked. The user's exact live theme and renderer DOM have not been inspected, so ambiguous duplication or other markup layouts may remain.
+
+
+## 1.5.3 — Native-first rendering recovery
+- Do not automatically replace a mounted native message with static text based on `.mes_text` size or visibility. Alternate rendered siblings and iframes are considered.
+- Duplicate cleanup errors do not trigger fallback. If no native message can be created, show a retry and an explicit static-only option.
+- Keep compact top and bottom navigation. No chat writes or changes to history load settings.
+- Actual third-party renderer compatibility requires device testing.
+
+### Regression checks (1.5.3)
+Chromium mock host at 320, 390 and 1280px: hidden historical messages; 700-chapter jumps; alternate sibling rendering; `display: contents`; delayed iframe; original theme color; duplicate chapter ranges; navigation and cleanup. Static rendering is an explicit opt-in when native rendering cannot be created or the reader requests it. These are simulated tests, not validation of all real SillyTavern themes or helper versions.
