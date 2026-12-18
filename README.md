@@ -1,4 +1,4 @@
-# Story Directory / 剧情阅读器 v1.6.4 (Beta)
+# Story Directory / 剧情阅读器 v1.6.5 (Beta)
 
 SillyTavern native-message reader. Open an existing chat and choose 小说阅读. One character reply = one chapter. No model calls, no rewriting of message text, no upload of chat records. Native message nodes and their existing renderers are preserved.
 
@@ -10,7 +10,7 @@ Target: SillyTavern 1.13.0+ (not verified on every release). Extensions → Inst
 https://github.com/wang1111111-max/SillyTavern-Story-Directory.git
 ```
 
-Update existing installations in Manage Extensions, refresh the browser, and check that the version reads v1.6.4. The repository root must contain manifest.json, index.js and style.css.
+Update existing installations in Manage Extensions, refresh the browser, and check that the version reads v1.6.5. The repository root must contain manifest.json, index.js and style.css.
 
 ## 章节与目录 / Chapters and directory
 
@@ -114,3 +114,12 @@ Verification for 1.6.3: Node syntax check and Chromium mock-host tests at 320, 3
 - Night mode applies only to the reader header, navigation and directory. Native themes, HTML and iframe contents are untouched. Static text keeps its existing palette. The preference is still saved locally.
 
 Verification for 1.6.4: Node syntax check and Chromium mock-host regression at 320, 390 and 1280 px. Checked dark header, bottom navigation and directory, unchanged custom native background and text colors and SmartTheme variables, native iframe rendering on historical jumps, U+C pairing, static panel palette unchanged by toggle, original chat unchanged and exit cleanup. Actual SillyTavern themes and physical phones still require validation.
+
+## 1.6.5 — 静态阅读配色与模式记忆 / Static palette and persistent reading mode
+
+- 原生阅读：正文及动态小剧场继续由酒馆和用户美化决定，不应用插件的昼夜配色。
+- 纯文字备用阅读：插件创建的静态面板跟随昼夜模式（浅色或深色），同时适用于 U+C 合读。动态 HTML、iframe 小剧场仍不会执行。
+- 在目录选择「纯文字备用阅读」后，翻章、楼层跳转及重新打开阅读器时保持该模式；选择「原生阅读 / 重试」恢复原生渲染。偏好保存在当前浏览器，不修改酒馆配置或聊天记录。默认原生阅读。静态模式不请求加载历史原生节点。
+- Native content and theme colors remain unchanged. Only plugin-owned navigation, directory and static panel use the selected day/night palette. The explicit static/native preference is stored locally; choose native reading to restore dynamic rendering. Static reading does not invoke historical native rendering.
+
+Verification for 1.6.5: Node syntax check; Chromium mock-host tests at 320/390/1280 px (including dark OS color scheme), with a mock local storage adapter. Checked static day/night colors, native background/text/theme variables unchanged, paired U+C static navigation and exact floor jumps without new native history events, preference restored across simulated browser reload, switching back to native iframe rendering, hidden historical chapters, chat data unchanged, and temporary-node cleanup on exit. Real SillyTavern, physical phones and persistent storage on the deployed origin still require validation.
