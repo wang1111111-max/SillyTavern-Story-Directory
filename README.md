@@ -1,4 +1,4 @@
-# Story Directory / 剧情阅读器 v1.6.1 (Beta)
+# Story Directory / 剧情阅读器 v1.6.2 (Beta)
 
 SillyTavern native-message reader. Open an existing chat and choose 小说阅读. One character reply = one chapter. No model calls, no rewriting of message text, no upload of chat records. Native message nodes and their existing renderers are preserved.
 
@@ -10,7 +10,7 @@ Target: SillyTavern 1.13.0+ (not verified on every release). Extensions → Inst
 https://github.com/wang1111111-max/SillyTavern-Story-Directory.git
 ```
 
-Update existing installations in Manage Extensions, refresh the browser, and check that the version reads v1.6.1. The repository root must contain manifest.json, index.js and style.css.
+Update existing installations in Manage Extensions, refresh the browser, and check that the version reads v1.6.2. The repository root must contain manifest.json, index.js and style.css.
 
 ## 章节与目录 / Chapters and directory
 
@@ -87,3 +87,12 @@ Validation: Node syntax check; Chromium mock host at 320/390/1280 px (light OS t
 - No extra AI calls. In paired mode, each character chapter is displayed with the most recent user message since the preceding character reply, if any. Unpaired messages can still be read individually in All Floors.
 
 Verification for 1.6.1: Node syntax check and Chromium mock-host regression at 320/390/1280 px with 1,399 messages (700 character chapters). Tests cover U+C selection, hidden historical pair, one history event per newly loaded pair, next/previous, U-floor jump, switching back to single-floor mode, night mode, native details interaction, original chat unchanged and temporary-node cleanup on exit. These are synthetic browser tests; real Tavern Helper/MVU and physical devices have not been re-tested.
+
+## 1.6.2 — 仅更新本插件 / Update this extension only
+
+- 扩展设置新增「仅更新此插件」。仅通过酒馆同源 `/api/extensions/discover` 识别本地/全局安装，再调用 `/api/extensions/update` 更新标准仓库目录 `SillyTavern-Story-Directory`，不触发全部扩展的版本检查、更新或重装。支持全局安装但仍受酒馆管理员权限限制；手动改名的安装需手动更新。
+- 使用酒馆自己的请求头及权限校验，不访问外部 API 或提交聊天记录，不更改 Git remote/分支，不强制覆盖本地修改。服务器需要能访问 Git 仓库，更新失败可重试。按钮防止重复提交。更新成功后用户自行确认刷新，未自动重载。
+- 旧版可在 Termux 执行 `git -C ~/SillyTavern/data/default-user/extensions/SillyTavern-Story-Directory pull --ff-only` 完成一次升级；确认 GitHub 已发布新版。
+- Update only this extension from its settings. Requires the standard Git installation folder, host permissions and working server-side Git connectivity. Manual refresh applies the downloaded files. No rendering changes from 1.6.1.
+
+Validation: Chromium mock host: local/global target selection, up-to-date state, failed update and retry, missing installation, generation guard; the only update request targets this plugin. Existing U+C regression passed at 320/390/1280 px. Live server Git pull and Termux networking are not tested.

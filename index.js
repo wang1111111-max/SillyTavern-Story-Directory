@@ -1,4 +1,4 @@
-// Story Directory 1.6.1 — isolated reader controls, native message rendering.
+// Story Directory 1.6.2 — isolated reader controls, native message rendering.
 (()=>{
 // Story Directory 1.2.1 — bundled parser, no secondary module request.
 // Read-only parser: no HTML execution, no chat writes.
@@ -41,7 +41,7 @@ function matches(row,q,filter,marks) {
   return `${row.scene} ${row.title} ${row.preview}`.toLowerCase().includes(query) || row.searchable.includes(query);
 }
 
-const VERSION='1.6.1', NS='st-story-dir';
+const VERSION='1.6.2', NS='st-story-dir';
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
 const context=()=>globalThis.SillyTavern?.getContext?.();
 const chatKey=c=>JSON.stringify([c?.characterId??null,c?.groupId??null,c?.chatId??null]);
@@ -353,7 +353,38 @@ function buildUI(){
  if(typeof ResizeObserver==='function'){const ro=new ResizeObserver(()=>{if(reading&&fallbackId<0)try{layout();}catch{}});ro.observe(dock);ro.observe(turnbar);}
 }
 
-function entrances(){const settings=$('#extensions_settings2')||$('#extensions_settings');if(settings&&!$('#stsd-settings-host')){settingsRoot=shadowHost('stsd-settings-host',settings);const box=e('div','settings');settingStatus=e('span','status',lastStatus);box.append(e('strong','',`剧情阅读器 · Story Directory v${VERSION}`),btn('📖 进入小说阅读模式',start),settingStatus);settingsRoot.append(box);}const menu=$('#extensionsMenu');if(menu&&!$('#stsd-menu-host')){menuRoot=shadowHost('stsd-menu-host',menu);const m=e('div','menu');m.append(btn('📖 小说阅读 / Story Directory',start));menuRoot.append(m);}}
+// Explicit single-extension update. Never invoke the bulk updater or change Git remotes.
+let selfUpdating=false, selfUpdatePendingReload=false;
+async function updateOnlyThisPlugin(button, updateStatus, reloadButton){
+ if(selfUpdating||selfUpdatePendingReload)return;
+ if(reading||generating()){updateStatus.textContent='请先退出阅读或结束生成，再更新。';return;}
+ selfUpdating=true;button.disabled=true;button.textContent='正在更新本插件…';
+ updateStatus.textContent='正在连接酒馆服务端与 Git 仓库，不检查其他扩展。';
+ try{
+  const discovered=await fetch('/api/extensions/discover',{cache:'no-store',credentials:'same-origin'});
+  if(!discovered.ok)throw Error('无法读取本地扩展列表（HTTP '+discovered.status+'）');
+  const entries=await discovered.json();
+  if(!Array.isArray(entries))throw Error('酒馆返回的扩展列表格式不受支持');
+  const own=entries.filter(x=>typeof x?.name==='string' && /^third-party\/SillyTavern-Story-Directory$/i.test(x.name) && ['local','global'].includes(x.type));
+  if(own.length!==1)throw Error('无法唯一识别本插件的 Git 安装目录，请使用标准仓库名称安装或手动更新');
+  const target=own[0];const extensionName=target.name.slice('third-party/'.length);
+  const c=context();let headers;
+  if(typeof c?.getRequestHeaders==='function')headers=c.getRequestHeaders();
+  else {const core=await import('/script.js');if(typeof core.getRequestHeaders!=='function')throw Error('当前酒馆版本未提供更新所需的请求接口');headers=core.getRequestHeaders();}
+  const response=await fetch('/api/extensions/update',{method:'POST',headers,credentials:'same-origin',body:JSON.stringify({extensionName,global:target.type==='global'})});
+  if(!response.ok){const detail=(await response.text()).trim().slice(0,300);throw Error('HTTP '+response.status+(detail?' · '+detail:''));}
+  const data=await response.json();
+  if(typeof data?.isUpToDate!=='boolean')throw Error('无法确认服务端更新结果，请查看终端日志');
+  let diskVersion='';
+  try{const res=await fetch('/scripts/extensions/'+target.name.split('/').map(encodeURIComponent).join('/')+'/manifest.json',{cache:'no-store',credentials:'same-origin'});if(res.ok){const manifest=await res.json();if(typeof manifest.version==='string')diskVersion=manifest.version;}}catch{}
+  const mismatch=diskVersion&&diskVersion!==VERSION;
+  if(data.isUpToDate&&diskVersion===VERSION){updateStatus.textContent='当前已是最新版本 v'+VERSION+'（当前 Git 分支）。';return;}
+  selfUpdatePendingReload=true;reloadButton.hidden=false;
+  updateStatus.textContent=(mismatch?'本地文件版本 v'+diskVersion+'，当前运行 v'+VERSION+'。':data.isUpToDate?'Git 仓库已是最新，请刷新确认运行版本。':'Git 更新成功。')+' 请在方便时刷新酒馆。';
+ }catch(err){console.error('[Story Directory] Single update failed',err);updateStatus.textContent='更新未确认：'+(err?.message||String(err))+'。请检查 Termux/GitHub 网络、权限或服务端日志；未请求更新其他扩展。';}
+ finally{selfUpdating=false;button.disabled=selfUpdatePendingReload;button.textContent=selfUpdatePendingReload?'等待刷新':'🔄 仅更新此插件';}
+}
+function entrances(){const settings=$('#extensions_settings2')||$('#extensions_settings');if(settings&&!$('#stsd-settings-host')){settingsRoot=shadowHost('stsd-settings-host',settings);const box=e('div','settings');settingStatus=e('span','status',lastStatus);const updateStatus=e('div','status');updateStatus.setAttribute('role','status');updateStatus.setAttribute('aria-live','polite');const reloadButton=btn('刷新酒馆以应用更新',()=>{if(reading||generating()){updateStatus.textContent='请先退出阅读或结束生成，再刷新。';return;}if(globalThis.confirm('刷新酒馆？请先保存未完成的编辑或输入。'))location.reload();});reloadButton.hidden=true;const updateButton=btn('🔄 仅更新此插件',()=>updateOnlyThisPlugin(updateButton,updateStatus,reloadButton));box.append(e('strong','',`剧情阅读器 · Story Directory v${VERSION}`),btn('📖 进入小说阅读模式',start),settingStatus,updateButton,updateStatus,reloadButton);settingsRoot.append(box);}const menu=$('#extensionsMenu');if(menu&&!$('#stsd-menu-host')){menuRoot=shadowHost('stsd-menu-host',menu);const m=e('div','menu');m.append(btn('📖 小说阅读 / Story Directory',start));menuRoot.append(m);}}
 function bind(){const c=context();if(!c?.eventSource?.on||bound===c.eventSource)return;bound=c.eventSource;const events=c.eventTypes||c.event_types||{};for(const n of ['CHAT_CHANGED','MESSAGE_DELETED','MESSAGE_EDITED','MESSAGE_SWIPED','MESSAGE_RECEIVED','MESSAGE_SENT','MORE_MESSAGES_LOADED'])if(events[n])bound.on(events[n],()=>{if(n==='CHAT_CHANGED'||n==='MESSAGE_DELETED'){if(reading)exit();cached=[];key='';if(n==='MESSAGE_DELETED'){marks.clear();active=-1;}}else if(reading&&!busy){clearTimeout(refreshTimer);refreshTimer=setTimeout(()=>{try{sync();if(rows[active]){if(fallbackId!==active){const ns=selectedIds().map(native);if(ns.every(Boolean)&&ns.some(n=>!n.classList.contains('stsd-selected')))focusNative(active);else scheduleDuplicateCheck();}render();}}catch(err){exit();fail(err);}},100);}});}
 function observe(){const ch=$('#chat');if(ch!==observedChat){chatObserver?.disconnect();observedChat=ch;if(ch){chatObserver=new MutationObserver(records=>{
  if(!reading||busy||fallbackId===active)return;
