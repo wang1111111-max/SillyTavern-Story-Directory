@@ -71,7 +71,7 @@ async function run(width){
  assert.equal(root.querySelectorAll('.drawer .settings-page details').length,5);
  const users=q('.drawer [data-pref=users]');
  assert(!users.checked);
- const hasUser=()=>[...q('.list').children].some(el=>/第 7 章.*#6$/.test(el.querySelector('.meta').textContent));
+ const hasUser=()=>[...q('.list').children].some(el=>/user.*#6$/.test(el.querySelector('.meta').textContent));
  assert(!hasUser());await click(users);assert(hasUser());
  assert(d.querySelector('#stsd-controls').shadowRoot.querySelector('[data-pref=users]').checked);
  assert(JSON.parse(w.localStorage.getItem('st-story-dir:prefs')).users);
@@ -111,10 +111,10 @@ async function run(width){
  await jump(5);await wait(350);assert.equal(calls,2);assert.equal(ch.children.length,6);
  byChapter=true;
  await click(q('.dock button'));const search=q('.filters input');search.value='#593';search.dispatchEvent(new w.Event('input'));
- assert.match(q('.list button').textContent,/第 302 章/);await click(q('.list button'));await wait(450);assert.equal(body(),'第300章正文末尾');
- await jump(302);await wait(450);assert.equal(body(),'第300章正文末尾');assert.match(q('.current').textContent,/第 302 /);
- await jump(303);await wait(450);assert.equal(body(),'第301章正文末尾');
- await jump(304);await wait(320);assert(ch.querySelector('.stsd-expand'));assert.equal(ch.querySelector('.mes[mesid="597"] p').style.display,'none');
+ assert.match(q('.list button').textContent,/第 299 章/);await click(q('.list button'));await wait(450);assert.equal(body(),'第300章正文末尾');
+ await jump(299);await wait(450);assert.equal(body(),'第300章正文末尾');assert.match(q('.current').textContent,/第 299 /);
+ await jump(300);await wait(450);assert.equal(body(),'第301章正文末尾');
+ await jump(301);await wait(320);assert(ch.querySelector('.stsd-expand'));assert.equal(ch.querySelector('.mes[mesid="597"] p').style.display,'none');
  await click(ch.querySelector('.stsd-expand'));assert.equal(ch.querySelector('.mes[mesid="597"] p').style.display,'');
  byChapter=false;await jump(601);await wait(380);
  assert(ch.querySelector('.stsd-selected .mes_text strong'));assert(!q('#stsd-fallback-message'));
@@ -135,7 +135,10 @@ async function run(width){
  };
  verifyPair(401,402);
  await click(q('.dock button'));search.value='独特用户问题401';search.dispatchEvent(new w.Event('input'));
- assert.equal(root.querySelectorAll('.list button').length,1);assert.match(q('.list button').textContent,/#401 – #402/);
+ assert.equal(root.querySelectorAll('.list button').length,1);assert.match(q('.list button').textContent,/#402/);
+ const beforeToggle=q('.current').textContent;
+ await click(users);assert.match(q('.list button').textContent,/user.*#401/);verifyPair(401,402);
+ await click(users);assert.equal(q('.current').textContent,beforeToggle);verifyPair(401,402);
  search.value='';search.dispatchEvent(new w.Event('input'));await click(q('.head button:last-child'));await click(q('.dock button'));
  assert.equal(root.querySelectorAll('.list button[aria-current=true]').length,1);
  await click(q('.directory-actions button:first-child'));assert(q('.list').hidden);assert(!q('.settings-page').hidden);
@@ -173,7 +176,7 @@ async function run(width){
  w.fetch=async (url,opts)=>({ok:true,json:async()=>{
   if(url.endsWith('discover'))return ['SillyTavern-Story-Directory','SillyTavern-Story-Directory-Test'].map(n=>({name:'third-party/'+n,type:'local'}));
   if(url.endsWith('update')){target=JSON.parse(opts.body).extensionName;return {isUpToDate:true};}
-  return {version:'1.7.8'};
+  return {version:'1.7.9'};
  }});
  await click([...settings.querySelectorAll('button')].find(n=>n.textContent.includes('仅更新此插件')));
  assert.equal(target,'SillyTavern-Story-Directory');

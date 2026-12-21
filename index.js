@@ -1,4 +1,4 @@
-// Story Directory 1.7.8 — isolated reader controls, native message rendering.
+// Story Directory 1.7.9 — isolated reader controls, native message rendering.
 (()=>{
 // Story Directory 1.2.1 — bundled parser, no secondary module request.
 // Read-only parser: no HTML execution, no chat writes.
@@ -30,9 +30,9 @@ function parseMessage(m, id, names=new Set()) {
   const title=explicit||clean((heading||'').replace(/^#{1,6}\s+/,'').replace(/^\*\*(.*?)\*\*$/,'$1'))||'';
   const preview=clean(body).slice(0,100);
   const theater=/<(?:RandomTheater|Theater|SideStory)\b|<小剧场[\s>]/i.test(text);
-  return {id,title:title||preview.slice(0,36)||(isUser?'用户消息':isChar?'角色回复':'系统消息'),isChar,isUser,isSystem,systemNotice,theater,preview,searchable:clean(text).toLowerCase(),scene:'',chapter:0};
+  return {id,title:title||preview.slice(0,36)||(isUser?'user 消息':isChar?'角色回复':'系统消息'),isChar,isUser,isSystem,systemNotice,theater,preview,searchable:clean(text).toLowerCase(),scene:'',chapter:0};
 }
-function buildIndex(chat) {const names=characterNames({chat});let number=0;return chat.map((m,i)=>{const r=parseMessage(m,i,names);if(r.isChar||r.isSystem)r.chapter=++number;return r;});}
+function buildIndex(chat) {const names=characterNames({chat});let number=0;return chat.map((m,i)=>{const r=parseMessage(m,i,names);if(included(r))r.chapter=++number;return r;});}
 function matches(row,q,filter,marks) {
   if (filter==='chars' && !included(row) || filter==='theater' && !row.theater || filter==='marks' && !marks.has(row.id)) return false;
   const query=q.trim().toLowerCase();
@@ -41,7 +41,7 @@ function matches(row,q,filter,marks) {
   return `${row.scene} ${row.title} ${row.preview}`.toLowerCase().includes(query) || row.searchable.includes(query);
 }
 
-const VERSION='1.7.8', NS='st-story-dir';
+const VERSION='1.7.9', NS='st-story-dir';
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
 const context=()=>globalThis.SillyTavern?.getContext?.();
 const chatKey=c=>JSON.stringify([c?.characterId??null,c?.groupId??null,c?.chatId??null]);
@@ -240,7 +240,7 @@ for(const obj of [globalThis,globalThis.visualViewport]){
 }
 globalThis.visualViewport?.addEventListener('scroll',positionLaunch);
 function included(r){
- return r.isSystem||r.isChar||(prefs.users&&r.isUser);
+ return !r.isUser&&(r.isSystem||r.isChar);
 }
 function navigable(r){return included(r)&&!(pairMode&&charByUser.has(r.id));}
 function settingsPanel(box,updates=[]){
@@ -273,8 +273,8 @@ function settingsPanel(box,updates=[]){
  };
  const read=group('阅读设置');read.append(modeRow,tools);
  const floors=group('楼层显示');
- field(floors,'显示普通用户楼层','users');
- floors.append(e('p','meta','单楼层模式下，普通用户回复单独计章。U+C 合读时，已配对的回复不重复计章。'));
+ field(floors,'显示 user 楼层','users');
+ floors.append(e('p','meta','仅控制目录中的 user 行，不改变章节编号或 U+C 合读。'));
  const look=group('外观设置');
  const appearance=e('label','option','外观模式'),choice=e('select');
  choice.dataset.appearance='1';
@@ -654,8 +654,14 @@ function resultsForDrawer(){
  const exact=/^#\d+$/.test(q),seen=new Set(),out=[];
  for(const r of rows){
   if(!exact&&filter.value==='hide'&&!r.isSystem)continue;
-  const id=canonical(r.id),target=rows[id];
-  if(!matches(r,q,exact?'all':filter.value,marks)&&!(pairMode&&r.isUser&&filter.value==='chars'&&included(target)&&matches(r,q,'all',marks)))continue;
+  const kind=exact?'all':filter.value;
+  let id=r.id;
+  if(r.isUser&&!prefs.users){
+   // A paired search hit can still locate its chapter without exposing a user row.
+   if(!q||!pairMode||!charByUser.has(id)||!['chars','all'].includes(kind)||!matches(r,q,'all',marks))continue;
+   id=charByUser.get(id);
+  }else if(!matches(r,q,r.isUser&&kind==='chars'?'all':kind,marks))continue;
+  const target=rows[id];
   if(seen.has(id))continue;
   seen.add(id);out.push(target);
  }
@@ -665,9 +671,9 @@ function render(){
  const results=resultsForDrawer(),max=Math.max(0,Math.ceil(results.length/pageSize)-1);
  page=Math.max(0,Math.min(page,max));list.replaceChildren();
  for(const r of results.slice(page*pageSize,(page+1)*pageSize)){
-  const b=btn('',()=>jump(r.id),'item'),ids=selectedIds(r.id);
+  const b=btn('',()=>jump(r.id),'item'),ids=[r.id];
   b.disabled=busy;b.setAttribute('aria-current',String(r.id===active));
-  const parts=[r.chapter?'第 '+r.chapter+' 章':'单楼',ids.map(i=>'#'+i).join(' – ')];
+  const parts=[r.isUser?'user':r.chapter?'第 '+r.chapter+' 章':'单楼',ids.map(i=>'#'+i).join(' – ')];
   if(ids.some(i=>rows[i].isSystem))parts.push('Hide');
   if(r.theater)parts.push('小剧场');
   if(ids.some(i=>marks.has(i)))parts.push('★');
@@ -821,7 +827,7 @@ function focusFallback(id){
  const panel=e('section','surface','');panel.id='stsd-fallback-message';panel.setAttribute('aria-label','只读章节');
  Object.assign(panel.style,{position:'absolute',top:`calc(${Math.max(52,Math.ceil(dock.getBoundingClientRect().height)+12)}px + env(safe-area-inset-top,0px))`,bottom:`calc(${Math.max(56,Math.ceil(turnbar.getBoundingClientRect().height)+12)}px + env(safe-area-inset-bottom,0px))`,left:'max(6px, calc((100% - 900px)/2))',right:'max(6px, calc((100% - 900px)/2))',zIndex:'1',overflowY:'auto',overflowX:'hidden',padding:'12px',pointerEvents:'auto',overscrollBehavior:'contain',touchAction:'pan-y'});
  const note=e('p','meta','');panel.append(note);
- let allFormatted=true;for(const messageId of ids){const m=c.chat[messageId];if(ids.length>1)panel.append(e('p','meta',`${rows[messageId].isUser?'U · 用户':'C · 角色'} #${messageId}`));
+ let allFormatted=true;for(const messageId of ids){const m=c.chat[messageId];if(ids.length>1)panel.append(e('p','meta',`${rows[messageId].isUser?'user':'C · 角色'} #${messageId}`));
  const body=e('div');const inner=body.attachShadow({mode:'open'});const style=e('style','',`:host{display:block;min-width:0;overflow-wrap:anywhere;color:inherit;font:inherit;line-height:1.75}*{box-sizing:border-box;max-width:100%} .content{white-space:normal;overflow-wrap:anywhere} .literal{white-space:pre-wrap} pre{white-space:pre-wrap;overflow-wrap:anywhere} img,video{height:auto} details{margin:.6em 0} summary{cursor:pointer} a{color:inherit}`);inner.append(style);const text=e('div','content');inner.append(text);panel.append(body);
  fallbackMode='text';const raw=sourceText(m);body.style.fontSize='var(--story-size,16px)';body.style.fontFamily='var(--story-font,system-ui)';inner.append(e('style','', '.content,.content :is(p,li,span,blockquote){font-size:inherit!important}'));
  if(m.is_system&&!staticReading&&formattedCopy(text,m,messageId))fallbackMode='formatted';
