@@ -1,5 +1,18 @@
 const {JSDOM}=require('jsdom'),fs=require('node:fs'),assert=require('node:assert/strict');
 const source=fs.readFileSync(process.argv[2]||'index.js','utf8');
+const parse=new Function(source.slice(source.indexOf('function stripThinking'),source.indexOf('function buildIndex'))+';return parseMessage')();
+const label=(mes,tag='game')=>parse({mes,name:'A'},0,new Set(),tag).title;
+assert.equal(label('<content>剧情</content><game>面板</game>',''),'剧情');
+assert.equal(label('开场<story>剧情</story>','story'),'剧情');
+assert.equal(label('<content>剧情</content><story>','story'),'剧情');
+assert.equal(label('<content>剧情</content><story></story>','story'),'剧情');
+assert.equal(label('<content>剧情</content><game>面板</game>','.*'),'剧情');
+assert.equal(label('喵呜～收到指令！<game>午后，风吹过操场。</game>状态栏'),'午后，风吹过操场。');
+assert.equal(label('**计划**<GAME class="scene"># 走廊相遇\n正文</GAME>'),'走廊相遇');
+assert.equal(label('准备<game></game><game>喵呜，等我！</game>'),'喵呜，等我！');
+assert.equal(label('<Scene_Title>重逢</Scene_Title><game>正文</game>'),'重逢');
+assert.equal(label('喵呜，你好。'),'喵呜，你好。');
+assert.equal(label('<content>旧格式</content>'),'旧格式');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 async function run(width){
  const dom=new JSDOM('<body><div id="extensions_settings" style="color:rgb(245, 240, 220)"></div><div id="extensionsMenu" style="display:none"></div><div id="sheld"><div id="chat"></div></div></body>',{url:'https://example.invalid',runScripts:'outside-only',pretendToBeVisual:true});
@@ -25,6 +38,7 @@ async function run(width){
  ch.style.backgroundColor='rgb(30, 31, 32)';
  chat[601].mes='<Scene_Title>章节</Scene_Title><content><p>段落一</p><p><strong>段落二</strong></p></content><summary>摘要</summary>';chat[601].is_system=true;
  for(const i of [401,402,403,404])chat[i]={name:i%2?'U':'A',is_user:!!(i%2),is_system:true,mes:i%2?'独特用户问题'+i:'<content>原文'+i+'</content><summary>剧情总结</summary>'};
+ chat[13].mes='前言<story>庭院</story>';
  const original=JSON.stringify(chat);
  chat.forEach(m=>{if(m.extra)Object.freeze(m.extra);Object.freeze(m)});Object.freeze(chat);
  function row(i,content){const n=d.createElement('div');n.className='mes';n.setAttribute('mesid',i);n.setAttribute('is_system',!!chat[i].is_system);n.innerHTML='<div class="mes_block"><div class="mes_text">'+content+'</div></div>';return n}
@@ -69,6 +83,14 @@ async function run(width){
  if(process.argv[2]){await jump(593);console.log(width,'before',q('.current').textContent,ch.querySelector('.stsd-selected')?.textContent);return;}
  assert.equal(body(),full);assert.equal(q('.list').children.length,40);
  assert.equal(root.querySelectorAll('.drawer .settings-page details').length,5);
+ const custom=q('.drawer [data-body-tag]');
+ assert.equal(custom.value,'');
+ const setTag=v=>{custom.value=v;custom.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Enter'}));};
+ assert(q('.list').textContent.includes('前言庭院'));
+ setTag('story');assert(!q('.list').textContent.includes('前言庭院'));assert(q('.list').textContent.includes('庭院'));
+ assert.equal(d.querySelector('#stsd-controls').shadowRoot.querySelector('[data-body-tag]').value,'story');
+ setTag('.*');assert.equal(JSON.parse(w.localStorage.getItem('st-story-dir:prefs')).bodyTag,'story');
+ setTag('');assert(q('.list').textContent.includes('前言庭院'));
  const users=q('.drawer [data-pref=users]');
  assert(!users.checked);
  const hasUser=()=>[...q('.list').children].some(el=>/user.*#6$/.test(el.querySelector('.meta').textContent));
@@ -176,7 +198,7 @@ async function run(width){
  w.fetch=async (url,opts)=>({ok:true,json:async()=>{
   if(url.endsWith('discover'))return ['SillyTavern-Story-Directory','SillyTavern-Story-Directory-Test'].map(n=>({name:'third-party/'+n,type:'local'}));
   if(url.endsWith('update')){target=JSON.parse(opts.body).extensionName;return {isUpToDate:true};}
-  return {version:'1.7.9'};
+  return {version:'1.7.11'};
  }});
  await click([...settings.querySelectorAll('button')].find(n=>n.textContent.includes('仅更新此插件')));
  assert.equal(target,'SillyTavern-Story-Directory');
