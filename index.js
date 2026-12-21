@@ -1,4 +1,4 @@
-// Story Directory 1.7.7 — isolated reader controls, native message rendering.
+// Story Directory 1.7.8 — isolated reader controls, native message rendering.
 (()=>{
 // Story Directory 1.2.1 — bundled parser, no secondary module request.
 // Read-only parser: no HTML execution, no chat writes.
@@ -41,7 +41,7 @@ function matches(row,q,filter,marks) {
   return `${row.scene} ${row.title} ${row.preview}`.toLowerCase().includes(query) || row.searchable.includes(query);
 }
 
-const VERSION='1.7.7', NS='st-story-dir';
+const VERSION='1.7.8', NS='st-story-dir';
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
 const context=()=>globalThis.SillyTavern?.getContext?.();
 const chatKey=c=>JSON.stringify([c?.characterId??null,c?.groupId??null,c?.chatId??null]);
@@ -53,7 +53,7 @@ const css=`:host{color-scheme:light dark;--bg:#222630;--fg:#f4f5f7;--line:#5b637
 const nightCss=`:is(.dock,.turnbar,.drawer,#stsd-fallback-message){--bg:#f9fafc;--fg:#202631;--line:#a8b0bd;--muted:#505b6c;--accent:#2159a6;color-scheme:light}.drawer .item[aria-current=true]{background:#e1ebfc}:host([data-stsd-night]) :is(.dock,.turnbar,.drawer,#stsd-fallback-message){--bg:#171b22;--fg:#e7e9ed;--line:#454d59;--muted:#aab3c1;--accent:#a3c6f5;color-scheme:dark}:host([data-stsd-night]) .item[aria-current=true]{background:#28384d}.drawer .tools{flex-wrap:wrap}.drawer .tools button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}.dock .night-toggle{min-width:40px;padding-inline:6px;font-size:17px;line-height:1;white-space:nowrap}.dock .night-toggle[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}@media(max-width:360px){.dock .night-toggle{min-width:34px;font-size:16px;padding-inline:4px}}`;
 let nightMode=false,nightToggle;
 try{nightMode=localStorage.getItem(NS+':night-mode')==='1';}catch{}
-const prefs={headers:true,font:0,px:1,py:.8,float:true,retry:true,dedupe:true,auto:true};
+const prefs={users:false,headers:true,font:0,px:1,py:.8,float:true,retry:true,dedupe:true,auto:true};
 try{
  const saved=JSON.parse(localStorage.getItem(NS+':prefs')||'{}');
  for(const k of Object.keys(prefs))if(typeof saved[k]===typeof prefs[k])prefs[k]=saved[k];
@@ -240,7 +240,7 @@ for(const obj of [globalThis,globalThis.visualViewport]){
 }
 globalThis.visualViewport?.addEventListener('scroll',positionLaunch);
 function included(r){
- return r.isSystem||r.isChar;
+ return r.isSystem||r.isChar||(prefs.users&&r.isUser);
 }
 function navigable(r){return included(r)&&!(pairMode&&charByUser.has(r.id));}
 function settingsPanel(box,updates=[]){
@@ -266,10 +266,15 @@ function settingsPanel(box,updates=[]){
     prefs[key]=choices?(typeof prefs[key]==='number'?Number(input.value):input.value):input.checked;
     persist();positionLaunch();applyNight();
     for(const panel of [root,settingsRoot])for(const other of panel?.querySelectorAll('[data-pref='+key+']')||[]){if(choices)other.value=prefs[key];else other.checked=prefs[key];}
-    if(reading&&!busy){sync();render();if(['font','dedupe','headers'].includes(key))jump(active);}
+    if(reading&&!busy){sync();
+     if(key==='users'){const idx=resultsForDrawer().findIndex(r=>r.id===active);page=Math.floor(Math.max(0,idx)/pageSize);}
+     render();if(['font','dedupe','headers'].includes(key))jump(active);}
    };row.append(input);parent.append(row);
  };
  const read=group('阅读设置');read.append(modeRow,tools);
+ const floors=group('楼层显示');
+ field(floors,'显示普通用户楼层','users');
+ floors.append(e('p','meta','单楼层模式下，普通用户回复单独计章。U+C 合读时，已配对的回复不重复计章。'));
  const look=group('外观设置');
  const appearance=e('label','option','外观模式'),choice=e('select');
  choice.dataset.appearance='1';
