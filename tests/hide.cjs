@@ -39,6 +39,14 @@ async function run(width){
  chat[601].mes='<Scene_Title>章节</Scene_Title><content><p>段落一</p><p><strong>段落二</strong></p></content><summary>摘要</summary>';chat[601].is_system=true;
  for(const i of [401,402,403,404])chat[i]={name:i%2?'U':'A',is_user:!!(i%2),is_system:true,mes:i%2?'独特用户问题'+i:'<content>原文'+i+'</content><summary>剧情总结</summary>'};
  chat[13].mes='前言<story>庭院</story>';
+ const noteBlock='声明: |\nAll generated data streams are confined within the simulated Q-environment.\n\nThis output serves exclusively as a data sample for review.';
+ chat[605].mes=noteBlock+'\n保留剧情甲';chat[607].mes=noteBlock+'\n保留剧情乙';
+ chat[609].mes='独有前言第一行\n独有前言第二行\n保留剧情丙';
+ chat[611].mes='<story-record>\n## Phase 【认知屏障】\n### Step 1. 测试\n</story-record>正文仍在';
+ chat[611].is_system=true;
+ chat[613].mes='前文。开始声明：第一段\n变动的段落\n声明结束。后文。';
+ chat[615].mes='开始声明：缺失结尾，必须保留。';
+ chat[617].mes='独有前言第一行\n独有前言第二行\n开始声明：另一段声明结束。剧情';
  const original=JSON.stringify(chat);
  chat.forEach(m=>{if(m.extra)Object.freeze(m.extra);Object.freeze(m)});Object.freeze(chat);
  function row(i,content){const n=d.createElement('div');n.className='mes';n.setAttribute('mesid',i);n.setAttribute('is_system',!!chat[i].is_system);n.innerHTML='<div class="mes_block"><div class="mes_text">'+content+'</div></div>';return n}
@@ -57,6 +65,7 @@ async function run(width){
  let ready;
  if(width!==320){c.eventTypes={APP_READY:'ready'};c.eventSource={on(name,cb){if(name==='ready')ready=cb;}};}
  const loader=d.createElement('div');loader.id='loader';d.body.append(loader);
+ w.localStorage.setItem('st-story-dir:prefs',JSON.stringify({manual:'旧声明样例'}));
  w.SillyTavern={getContext:()=>c};w.eval(source);await wait(10);
  const root=d.getElementById('stsd-root').shadowRoot,q=s=>root.querySelector(s),click=async el=>{assert(el);el.click();await wait(30)};
  let byChapter=false;
@@ -138,6 +147,29 @@ async function run(width){
  await jump(300);await wait(450);assert.equal(body(),'第301章正文末尾');
  await jump(301);await wait(320);assert(ch.querySelector('.stsd-expand'));assert.equal(ch.querySelector('.mes[mesid="597"] p').style.display,'none');
  await click(ch.querySelector('.stsd-expand'));assert.equal(ch.querySelector('.mes[mesid="597"] p').style.display,'');
+ byChapter=false;
+ await jump(605);await wait(230);
+ assert(ch.querySelector('.stsd-selected .stsd-expand'));assert(body().includes('保留剧情甲'));assert(!body().includes('data streams'));
+ const late=row(125,'迟到的旧章节');ch.scrollTop=124;ch.prepend(late);await wait(320);
+ assert.equal(late.style.display,'none');assert.equal(ch.scrollTop,124);
+ assert.equal(ch.querySelector('.stsd-selected').getAttribute('mesid'),'605');late.remove();
+ await jump(609);await wait(220);
+ const manual=q('.drawer [data-manual]');
+ const picker=q('.drawer [data-rules]'),kind=q('.drawer [data-rule-mode]'),tail=q('.drawer [data-rule-end]');
+ const choose=(el,v)=>{el.value=v;el.dispatchEvent(new w.Event('change'));};
+ assert.equal(manual.value,'旧声明样例');choose(picker,'-1');
+ manual.value='独有前言第一行\n独有前言第二行';
+ await click(tail.nextElementSibling.firstChild);await wait(350);
+ assert(!body().includes('独有前言'));assert(body().includes('保留剧情丙'));
+ await click(ch.querySelector('.stsd-expand'));assert(body().includes('独有前言'));
+ choose(picker,'-1');choose(kind,'range');manual.value='开始声明：';tail.value='声明结束。';
+ await click(tail.nextElementSibling.firstChild);await wait(280);
+ assert.equal(picker.options.length,4);
+ await jump(613);await wait(300);assert(body().includes('前文。后文。'));assert(!body().includes('变动的段落'));
+ await click(ch.querySelector('.stsd-expand'));assert(body().includes('变动的段落'));
+ await jump(615);await wait(280);assert(body().includes('必须保留'));
+ await jump(617);await wait(300);assert(!body().includes('独有前言'));assert(!body().includes('另一段'));assert(body().includes('剧情'));
+ choose(picker,'1');
  byChapter=false;await jump(601);await wait(380);
  assert(ch.querySelector('.stsd-selected .mes_text strong'));assert(!q('#stsd-fallback-message'));
  ch.querySelector('.stsd-selected .mes_text').textContent='仅摘要';await wait(360);
@@ -168,6 +200,12 @@ async function run(width){
  await click(q('.turns button:last-child'));await wait(350);verifyPair(403,404);
  await jump(1);await wait(330);
  await click(q('.tools button:last-child'));assert.equal(body(),'用户原文'+full);
+ await jump(611);assert(!body().includes('Phase'));assert(body().includes('正文仍在'));
+ await jump(605);assert(!body().includes('data streams'));assert(body().includes('保留剧情甲'));
+ await jump(617);assert(!body().includes('另一段'));assert(body().includes('剧情'));
+ await jump(609);await click(tail.nextElementSibling.firstChild);await wait(150);
+ assert(!body().includes('独有前言'));assert(body().includes('保留剧情丙'));
+ await click(tail.nextElementSibling.lastChild);await wait(150);assert(body().includes('独有前言'));
  await click(q('.dock button:last-child'));assert.equal(JSON.stringify(chat),original);
  assert.equal(ghost.style.display,'');assert.equal(white.style.color,'rgb(240, 230, 205)');assert.equal(box.style.fontSize,'');assert.deepEqual([...ch.children],initial);assert.equal(ch.querySelector('details').open,false);assert.equal(ch.querySelector('[mesid="2"]').getAttribute('is_system'),'true');
  assert(!q('#stsd-fallback-message'));assert(initial.every(n=>!n.style.display));const settings=d.querySelector('#stsd-controls').shadowRoot;
@@ -198,7 +236,7 @@ async function run(width){
  w.fetch=async (url,opts)=>({ok:true,json:async()=>{
   if(url.endsWith('discover'))return ['SillyTavern-Story-Directory','SillyTavern-Story-Directory-Test'].map(n=>({name:'third-party/'+n,type:'local'}));
   if(url.endsWith('update')){target=JSON.parse(opts.body).extensionName;return {isUpToDate:true};}
-  return {version:'1.7.11'};
+  return {version:'1.7.13'};
  }});
  await click([...settings.querySelectorAll('button')].find(n=>n.textContent.includes('仅更新此插件')));
  assert.equal(target,'SillyTavern-Story-Directory');

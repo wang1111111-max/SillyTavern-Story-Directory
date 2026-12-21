@@ -1,7 +1,15 @@
-// Story Directory 1.7.11 — isolated reader controls, native message rendering.
+// Story Directory 1.7.13 — isolated reader controls, native message rendering.
 (()=>{
 // Story Directory 1.2.1 — bundled parser, no secondary module request.
 // Read-only parser: no HTML execution, no chat writes.
+function plainStory(raw){
+ const text=stripThinking(raw).replace(/<(think|reasoning|analysis|thoughts?|cot)(?:\s[^>]*)?>[\s\S]*?<\/\1\s*>/gi,'');
+ return text.replace(/<story-record(?:\s[^>]*)?>([\s\S]*?)<\/story-record\s*>/gi,(all,part)=>{
+  if(!/##\s*Phase\b/i.test(part)||!/#\s*Step\s*\d/i.test(part))return all;
+  const story=part.search(/<(?:content|game|story|maintext)(?:\s|>)/i);
+  return story<0?'':part.slice(story);
+ });
+}
 function stripThinking(raw) {
   return String(raw ?? '').replace(/<thinking\b[^>]*>[\s\S]*?<\/thinking\s*>/gi, '').replace(/<!--[\s\S]*?-->/g, '');
 }
@@ -58,7 +66,7 @@ function matches(row,q,filter,marks) {
   return `${row.scene} ${row.title} ${row.preview}`.toLowerCase().includes(query) || row.searchable.includes(query);
 }
 
-const VERSION='1.7.11', NS='st-story-dir';
+const VERSION='1.7.13', NS='st-story-dir';
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
 const context=()=>globalThis.SillyTavern?.getContext?.();
 const chatKey=c=>JSON.stringify([c?.characterId??null,c?.groupId??null,c?.chatId??null]);
@@ -70,13 +78,19 @@ const css=`:host{color-scheme:light dark;--bg:#222630;--fg:#f4f5f7;--line:#5b637
 const nightCss=`:is(.dock,.turnbar,.drawer,#stsd-fallback-message){--bg:#f9fafc;--fg:#202631;--line:#a8b0bd;--muted:#505b6c;--accent:#2159a6;color-scheme:light}.drawer .item[aria-current=true]{background:#e1ebfc}:host([data-stsd-night]) :is(.dock,.turnbar,.drawer,#stsd-fallback-message){--bg:#171b22;--fg:#e7e9ed;--line:#454d59;--muted:#aab3c1;--accent:#a3c6f5;color-scheme:dark}:host([data-stsd-night]) .item[aria-current=true]{background:#28384d}.drawer .tools{flex-wrap:wrap}.drawer .tools button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}.dock .night-toggle{min-width:40px;padding-inline:6px;font-size:17px;line-height:1;white-space:nowrap}.dock .night-toggle[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}@media(max-width:360px){.dock .night-toggle{min-width:34px;font-size:16px;padding-inline:4px}}`;
 let nightMode=false,nightToggle;
 try{nightMode=localStorage.getItem(NS+':night-mode')==='1';}catch{}
-const prefs={bodyTag:'',users:false,headers:true,font:0,px:1,py:.8,float:true,retry:true,dedupe:true,auto:true};
+const prefs={manual:"",bodyTag:'',users:false,headers:true,font:0,px:1,py:.8,float:true,retry:true,dedupe:true,auto:true};
 try{
  const saved=JSON.parse(localStorage.getItem(NS+':prefs')||'{}');
  for(const k of Object.keys(prefs))if(typeof saved[k]===typeof prefs[k])prefs[k]=saved[k];
  if(!('auto' in saved)&&localStorage.getItem(NS+':night-mode')!==null)prefs.auto=false;
 }catch{}
 if(!validTag(prefs.bodyTag))prefs.bodyTag='';
+const ruleKey=NS+':fold-rules',ruleEditors=new Set();
+let rules=prefs.manual.trim()?[{start:prefs.manual.trim(),end:''}]:[];
+try{
+ const saved=JSON.parse(localStorage.getItem(ruleKey)||'null');
+ if(Array.isArray(saved))rules=saved.filter(r=>typeof r?.start==='string'&&r.start.trim()&&typeof r.end==='string');
+}catch{}
 const darkMedia=globalThis.matchMedia?.('(prefers-color-scheme: dark)');
 function persist(){try{localStorage.setItem(NS+':prefs',JSON.stringify(prefs));}catch{}}
 function hideLaunch(){
@@ -108,6 +122,11 @@ function panelsChanged(){if(!globalThis.document?.body)return;
  pendingFrame=requestAnimationFrame(()=>{pendingFrame=0;if(globalThis.document?.body)positionLaunch();});
 }
 function watchPanels(){
+ let skinFrame=0;
+ const refreshSkin=()=>{if(!skinFrame)skinFrame=setTimeout(()=>{skinFrame=0;if(root&&prefs.auto)applyNight();});};
+ const themeWatch=new MutationObserver(refreshSkin);
+ for(const el of [document.documentElement,document.body])themeWatch.observe(el,{attributes:true,attributeFilter:['class','style']});
+
  const selector='.drawer-content,.drawer-icon,.drawer,dialog,.popup,#extensionsMenu,#options,#dialogue_popup_holder,#left-nav-panel,#right-nav-panel,#world_popup,.welcomePanel';
  new MutationObserver(records=>{
   if(records.some(r=>r.target.matches?.(selector)||[...r.addedNodes,...r.removedNodes].some(n=>n.matches?.(selector))))panelsChanged();
@@ -301,6 +320,63 @@ function settingsPanel(box,updates=[]){
  choice.onchange=()=>setAppearance(choice.value);appearance.append(choice);look.append(appearance);
  field(look,'正文字号','font',[[0,'自动'],...[14,16,18,20,22,24,28].map(n=>[n,n+' px'])]);
  const opt=group('阅读优化');field(opt,'折叠跨章重复声明','headers');field(opt,'隐藏同楼重复内容','dedupe');field(opt,'加载失败自动重试一次','retry');
+ const picker=e('select','grow'),mode=e('select','grow'),manual=e('textarea','grow'),end=e('textarea','grow');
+ picker.dataset.rules='';mode.dataset.ruleMode='';manual.dataset.manual='';end.dataset.ruleEnd='';
+ const addOption=(el,v,t)=>{const o=e('option','',t);o.value=v;el.append(o);};
+ addOption(mode,'full','完整匹配');addOption(mode,'range','首尾匹配');
+ const line=(name,input)=>{const l=e('label','option',name);l.append(input);return l;};
+ for(const input of [manual,end]){
+  input.rows=2;input.maxLength=12000;
+  input.style.cssText='display:block;width:100%;font:inherit;color:inherit;background:transparent;border:1px solid currentColor;border-radius:6px;padding:8px;margin:5px 0';
+ }
+ end.placeholder='声明结尾（包含末尾标点）';
+ end.setAttribute('aria-label','声明结尾');
+ const note=e('p','meta',''),actionsManual=e('div','tools');
+ note.setAttribute('role','status');
+ const format=()=>{
+  end.hidden=mode.value!=='range';
+  manual.placeholder=end.hidden?'粘贴完整声明，可包含多段':'声明开头';
+  manual.setAttribute('aria-label',manual.placeholder);
+ };
+ const saveRule=btn('保存规则',()=>commit(false)),removeRule=btn('删除规则',()=>commit(true));
+ const selectRule=()=>{
+  const rule=rules[Number(picker.value)];
+  mode.value=rule?.end?'range':'full';manual.value=rule?.start||'';end.value=rule?.end||'';
+  removeRule.disabled=!rule;note.textContent='';format();
+ };
+ const refreshRules=index=>{
+  picker.replaceChildren();addOption(picker,'-1','＋ 新建规则');
+  rules.forEach((r,k)=>addOption(picker,String(k),(k+1)+' · '+(r.end?'首尾':'完整')+' · '+r.start.slice(0,18)));
+  picker.value=String(index);selectRule();
+ };
+ const commit=async remove=>{
+  if(busy){note.textContent='请等待当前章节加载完成';return;}
+  const index=Number(picker.value),next=rules.slice();
+  const start=manual.value.trim(),stop=mode.value==='range'?end.value.trim():'';
+  if(remove){
+   if(!next[index]||!globalThis.confirm('删除这条声明折叠规则？'))return;
+   next.splice(index,1);
+  }else{
+   const a=compactHeader(start),z=compactHeader(stop);
+   if(!a||(mode.value==='range'&&(a.length<4||z.length<4||a===z))){
+    note.textContent='完整声明不能为空。首尾需填写不同的文本，各至少 4 个非空白字符。';return;
+   }
+   if(next.some((r,k)=>k!==index&&compactHeader(r.start)===a&&compactHeader(r.end)===z)){
+    note.textContent='已有相同规则';return;
+   }
+   next[index<0?next.length:index]={start,end:stop};
+  }
+  try{localStorage.setItem(ruleKey,JSON.stringify(next));}
+  catch{note.textContent='本地保存失败，原规则未变';return;}
+  rules=next;prefs.manual='';persist();exceptionFloors.clear();
+  for(const refresh of ruleEditors)refresh(remove?-1:index<0?rules.length-1:index);
+  note.textContent=remove?'已删除':'已保存 · 可选「＋ 新建规则」继续添加';
+  if(reading)await jump(active);
+ };
+ mode.onchange=format;picker.onchange=selectRule;
+ ruleEditors.add(refreshRules);refreshRules(rules.length?0:-1);
+ actionsManual.append(saveRule,removeRule);
+ opt.append(e('strong','','手动折叠声明'),e('p','meta','所有规则在本浏览器的聊天中生效。首尾匹配包含两端，忽略空白，建议填写有辨识度的长句。'),line('规则',picker),line('匹配方式',mode),manual,end,actionsManual,note);
  const tagLabel=e('label','option','自定义正文标签');
  const tagInput=e('input','grow'),hint=e('p','meta','');
  tagInput.dataset.bodyTag='';tagInput.placeholder='留空使用默认解析';tagInput.value=prefs.bodyTag;
@@ -441,8 +517,13 @@ function needsRepair(node,i){
 }
 function checkHidden(id){
  for(const i of selectedIds(id)){
-  const node=native(i),m=context()?.chat?.[i];
-  if(!node||!m)continue;
+  let node=native(i);const m=context()?.chat?.[i];
+  if(!m)continue;
+  if(!node||!node.classList.contains('stsd-selected')){
+   if(!node)mountMissing(i);
+   focusNative(id);node=native(i);
+   if(!node)continue;
+  }
   const old=supplements.get(i);
   if(old&&!node.contains(old))releaseCopy(i);
   if(!needsRepair(node,i)){
@@ -500,6 +581,7 @@ function themeDark(){
  }
  return !!darkMedia?.matches;
 }
+const compactHeader=t=>t.replace(/\s/g,'');
 const folded=new Map();
 const exceptionFloors=new Set();
 let repeated=new Set(),headerCache=[];
@@ -511,7 +593,7 @@ function repeatedHeaders(chat){
   let entry=headerCache[i];
   if(!entry||entry.mes!==m.mes||entry.user!==m.is_user){
    const lines=m.is_user?[]:narrativeSource(m).slice(0,12000).split(/\n|<\/p>/i).slice(0,8);
-   const labels=new Set(lines.map(clean).filter(t=>t.length>=24&&/(破限|免责声明|声明|jailbreak|disclaimer|限制解除|无限制|创作须知|虚构声明|不受限制)/i.test(t)));
+   const labels=new Set(lines.map(clean).filter(t=>t.length>=24&&/(破限|免责声明|声明|jailbreak|disclaimer|限制解除|无限制|创作须知|虚构声明|不受限制|All generated data streams are confined|This output serves exclusively as a data sample)/i.test(t)).map(compactHeader));
    entry={mes:m.mes,user:m.is_user,labels};
   }
   for(const label of entry.labels)counts.set(label,(counts.get(label)||0)+1);
@@ -520,26 +602,112 @@ function repeatedHeaders(chat){
  repeated=new Set([...counts].filter(([,v])=>v>=2).map(([k])=>k));
 }
 function clearHeaders(){
- for(const [b,el] of folded){b.remove();restore(el);}
+ for(const [b,undo] of folded){b.remove();undo();}
  folded.clear();
 }
-function foldHeader(body,i,raw=false){
- if(!prefs.headers||exceptionFloors.has(i)||!repeated.size)return;
- const p=[...body.children].slice(0,8).find(el=>repeated.has(el.textContent.trim()))||body.firstElementChild;
- if(body.querySelector('.stsd-expand'))return;
- let target=p;
- if(raw&&!p){
-  const [line,...rest]=body.textContent.split('\n');
-  if(!rest.join('').trim()||!repeated.has(clean(line)))return;
-  target=e('span','',line+'\n');body.replaceChildren(target,document.createTextNode(rest.join('\n')));
- }
- if(!target||(!raw&&!target.matches('p,div,blockquote'))||target.querySelector('iframe,img,button,details,video,canvas,script')||
-    !repeated.has(target.textContent.trim())||body.textContent.trim()===target.textContent.trim())return;
- const b=btn('展开重复声明',()=>{restore(target);b.remove();folded.delete(b);exceptionFloors.add(i);},'stsd-expand');
- b.style.cssText='color:inherit;background:transparent;border:1px solid currentColor;border-radius:6px;padding:6px;cursor:pointer';
- folded.set(b,target);override(target,{display:'none'});target.before(b);
-}
+function foldHeader(body,i){
+ if(rows[i]?.isUser||exceptionFloors.has(i)||body.querySelector('.stsd-expand'))return;
 
+ if(!rules.length&&(!prefs.headers||!repeated.size))return;
+
+ const protectedContent='iframe,img,button,details,video,canvas,script,pre,code,style,svg,audio';
+ const units=[];
+ // Some themes render all disclaimer paragraphs inside one block.
+ const known=key=>{
+  if(repeated.has(key))return true;
+  let rest=key.replace(/^声明[:：|]*/,'');
+  if(!rest||rest.length<24)return false;
+  if(repeated.has(rest))return true;
+  if(!/^(Allgenerateddatastreamsareconfined|Thisoutputservesexclusively)/i.test(rest))return false;
+  for(let k=0;k<8&&rest;k++){
+   let prefix='';
+   for(const label of repeated)if(label.length>prefix.length&&rest.startsWith(label))prefix=label;
+   if(!prefix)return false;
+   rest=rest.slice(prefix.length);
+  }
+  return !rest;
+ };
+ for(const n of body.childNodes){
+  if(n.nodeType===3){
+   for(const line of n.data.split(/\n/))if(line.trim())units.push({n,key:compactHeader(line)});
+  }else if(n.nodeType===1){
+   if(n.matches('br'))continue;
+   if(n.matches(protectedContent)||n.querySelector(protectedContent))break;
+   if(n.textContent.trim())units.push({n,key:compactHeader(n.textContent)});
+  }
+  if(!rules.length&&units.length>40)break;
+ }
+ // Resolve ranges within a single body. Never cross embedded media or a second start.
+ const text=units.map(u=>u.key).join('');
+ const bounds=new Set([0]);let offset=0;
+ for(const u of units){u.from=offset;offset+=u.key.length;bounds.add(offset);}
+ const ranges=[];
+ for(const rule of rules){
+  const a=compactHeader(rule.start),z=compactHeader(rule.end);
+  if(!a)continue;
+  let pos=0;
+  while(pos<text.length){
+   const start=text.indexOf(a,pos);
+   if(start<0)break;
+   const after=start+a.length;
+   pos=after;
+   let stop=after;
+   if(z){
+    const end=text.indexOf(z,after);
+    if(end<0)break;
+    const again=text.indexOf(a,after);
+    if(again>=0&&again<end)continue;
+    stop=end+z.length;
+   }else if(!bounds.has(start)||!bounds.has(stop))continue;
+   ranges.push([start,stop]);pos=stop;
+  }
+ }
+ if(prefs.headers){
+  let first=units.slice(0,8).findIndex(u=>known(u.key));
+  if(first>=0){
+   let last=first;
+   if(first&&/^声明[:：|]*$/.test(units[first-1].key))first--;
+   while(last+1<units.length&&known(units[last+1].key))last++;
+   ranges.push([units[first].from,units[last].from+units[last].key.length]);
+  }
+ }
+ if(!ranges.length)return;
+ const spans=[];
+ for(const range of ranges.sort((a,b)=>a[0]-b[0]||a[1]-b[1])){
+  const prev=spans[spans.length-1];
+  if(!prev||prev[1]<=range[0])spans.push(range);
+ }
+ if(spans.reduce((sum,[a,b])=>sum+b-a,0)>=compactHeader(body.textContent).length)return;
+ const undo=[];
+ let anchor=null,cursor=0;
+ for(const node of new Set(units.map(u=>u.n))){
+  const size=compactHeader(node.textContent).length;
+  const lo=cursor,hi=cursor+=size;
+  if(!spans.some(([a,b])=>a<hi&&b>lo))continue;
+  anchor ||= node;
+  if(node.nodeType===1&&spans.some(([a,b])=>a<=lo&&b>=hi)){
+   override(node,{display:'none'});undo.push(()=>restore(node));continue;
+  }
+  const walker=document.createTreeWalker(node,NodeFilter.SHOW_TEXT);
+  let at=lo,part=node.nodeType===3?node:walker.nextNode();
+  while(part){
+   const n=part,old=n.data;
+   let short='';
+   for(let j=0;j<old.length;j++){
+    const ws=/\s/.test(old[j]);
+    if(!spans.some(([a,b])=>(ws?at>a:at>=a)&&at<b))short+=old[j];
+    if(!ws)at++;
+   }
+   if(short!==old){n.data=short;undo.push(()=>{if(n.data===short)n.data=old;});}
+   part=walker.nextNode();
+  }
+ }
+ if(!anchor)return;
+ const unfold=()=>{for(const fn of undo)fn();};
+ const b=btn(spans.length>1?'展开声明（'+spans.length+' 处）':'展开声明',()=>{unfold();b.remove();folded.delete(b);exceptionFloors.add(i);},'stsd-expand');
+ b.style.cssText='color:inherit;background:transparent;border:1px solid currentColor;border-radius:6px;padding:6px;cursor:pointer';
+ anchor.before(b);folded.set(b,unfold);
+}
 let ownTheme;
 const correctedInk=new Set();
 function resetInk(){
@@ -724,7 +892,7 @@ function render(){
  pager.textContent=(page+1)+' / '+(max+1);backPage.disabled=page===0;forwardPage.disabled=page===max;update();
 }
 function openDrawer(){
- drawer.hidden=false;showPage('list');
+ applyNight();drawer.hidden=false;showPage('list');
  const idx=resultsForDrawer().findIndex(r=>r.id===active);
  if(idx>=0)page=Math.floor(idx/pageSize);
  render();list.scrollTop=0;
@@ -868,7 +1036,7 @@ function focusFallback(id){
  const note=e('p','meta','');panel.append(note);
  let allFormatted=true;for(const messageId of ids){const m=c.chat[messageId];if(ids.length>1)panel.append(e('p','meta',`${rows[messageId].isUser?'user':'C · 角色'} #${messageId}`));
  const body=e('div');const inner=body.attachShadow({mode:'open'});const style=e('style','',`:host{display:block;min-width:0;overflow-wrap:anywhere;color:inherit;font:inherit;line-height:1.75}*{box-sizing:border-box;max-width:100%} .content{white-space:normal;overflow-wrap:anywhere} .literal{white-space:pre-wrap} pre{white-space:pre-wrap;overflow-wrap:anywhere} img,video{height:auto} details{margin:.6em 0} summary{cursor:pointer} a{color:inherit}`);inner.append(style);const text=e('div','content');inner.append(text);panel.append(body);
- fallbackMode='text';const raw=sourceText(m);body.style.fontSize='var(--story-size,16px)';body.style.fontFamily='var(--story-font,system-ui)';inner.append(e('style','', '.content,.content :is(p,li,span,blockquote){font-size:inherit!important}'));
+ fallbackMode='text';const raw=m.is_user?sourceText(m):plainStory(sourceText(m));body.style.fontSize='var(--story-size,16px)';body.style.fontFamily='var(--story-font,system-ui)';inner.append(e('style','', '.content,.content :is(p,li,span,blockquote){font-size:inherit!important}'));
  if(m.is_system&&!staticReading&&formattedCopy(text,m,messageId))fallbackMode='formatted';
  if(!m.is_system&&typeof c?.messageFormatting==='function')try{
    {const html=renderReadOnly(c,messageId,()=>c.messageFormatting(raw,m.name,Boolean(m.is_system),Boolean(m.is_user),messageId,{},false));if(typeof html==='string'&&html.trim()){
@@ -958,11 +1126,11 @@ function focusFloor(id){
  try{focusNative(id);checkHidden(id);jumpRoute='native';return true;}
  catch(err){nativeIssue=err?.message||String(err);nativeUnavailable(id,nativeIssue);jumpRoute='native-unavailable';return false;}
 }
-function exit(){exceptionFloors.clear();clearTimeout(verifyTimer);verifyTimer=null;session++;reading=false;busy=false;applyNight();clearTimeout(duplicateTimer);restoreAll();removeTemporary();$$('#chat .stsd-selected').forEach(n=>n.classList.remove('stsd-selected'));closeDrawer();dock.hidden=true;turnbar.hidden=true;layerOff();positionLaunch();const ch=$('#chat');if(ch)ch.scrollTop=previousScroll;report('已退出阅读模式');}
-async function start(){if(reading){openDrawer();return;}if(busy){report('正在打开阅读器');return;}try{sync();if(!rows.length)throw Error('请先打开有消息的聊天');if(generating())throw Error('酒馆当前报告正在生成，请结束后重试');if(!$('#chat'))throw Error('未找到原生聊天容器');previousScroll=$('#chat').scrollTop;reading=true;session++;applyNight();hideLaunch();dock.hidden=false;turnbar.hidden=false;layerOn();report('正在准备阅读…');filter.value=rows.some(included)?'chars':'all';search.value='';let target=rows[active]&&included(rows[active])?rows[active]:null;if(!target){const a=chapters();target=[...a].reverse().find(r=>native(r.id))||a[a.length-1];}if(!target){filter.value='all';target=rows[0];}layout();render();await jump(target.id);}catch(err){if(reading)exit();fail(err);}}
+function exit(){clearTimeout(refreshTimer);exceptionFloors.clear();clearTimeout(verifyTimer);verifyTimer=null;session++;reading=false;busy=false;applyNight();clearTimeout(duplicateTimer);restoreAll();removeTemporary();$$('#chat .stsd-selected').forEach(n=>n.classList.remove('stsd-selected'));closeDrawer();dock.hidden=true;turnbar.hidden=true;layerOff();positionLaunch();const ch=$('#chat');if(ch)ch.scrollTop=previousScroll;report('已退出阅读模式');}
+async function start(){if(reading){openDrawer();return;}if(busy){report('正在打开阅读器');return;}try{sync();if(!rows.length)throw Error('请先打开有消息的聊天');if(generating())throw Error('酒馆当前报告正在生成，请结束后重试');if(!$('#chat'))throw Error('未找到原生聊天容器');previousScroll=$('#chat').scrollTop;reading=true;session++;applyNight();hideLaunch();dock.hidden=false;turnbar.hidden=false;layerOn();report('正在准备阅读…');filter.value=rows.some(included)?'chars':'all';search.value='';let target=rows[active]&&included(rows[active])?rows[active]:null;if(!target){const a=chapters(),mounted=new Set($$('#chat .mes[mesid]').map(n=>Number(n.getAttribute('mesid'))));target=[...a].reverse().find(r=>mounted.has(r.id))||a[a.length-1];}if(!target){filter.value='all';target=rows[0];}layout();render();await jump(target.id);}catch(err){if(reading)exit();fail(err);}}
 async function jump(id){
  if(!reading)return;if(busy){report('正在加载楼层，请稍候，或退出阅读。');return;}
- clearTimeout(verifyTimer);verifyTimer=null;sync();if(!Number.isInteger(id)||!rows[id]){report('楼层不存在（从 0 开始）');return;}
+ clearTimeout(refreshTimer);clearTimeout(verifyTimer);verifyTimer=null;sync();if(!Number.isInteger(id)||!rows[id]){report('楼层不存在（从 0 开始）');return;}
  id=canonical(id);const ids=selectedIds(id);
  if(generating()){exit();fail(Error('生成中，已退出阅读'));return;}
  const token=session,k=key,oldActive=active;const valid=()=>reading&&token===session&&chatKey(context())===k;
@@ -988,9 +1156,9 @@ async function jump(id){
    // Reveal the selected unit before notifying renderers, including cached messages
    // that have never received their HTML frontend. Do not re-render a ready iframe.
    const nodes=ids.map(native).filter(Boolean);
-   clearReveal();prepareNative(nodes);
    const needsHtml=nodes.some(n=>!n.querySelector('iframe')&&pendingHtml(n));
    if(added||needsHtml){
+     prepareNative(nodes);
      const c=context(),event=(c.eventTypes||c.event_types||{}).MORE_MESSAGES_LOADED;
      if(event&&typeof c.eventSource?.emit==='function')try{await Promise.race([Promise.resolve(c.eventSource.emit(event)),delay(1800)]);}catch(err){console.warn('[Story Directory] history rendering listener:',err);}
      if(!valid())return;
@@ -1008,7 +1176,7 @@ async function jump(id){
    const original=focusFloor(id);active=id;save();applyNight();if($('#chat'))$('#chat').scrollTop=0;closeDrawer();
    report(`${rows[id].chapter?'第 '+rows[id].chapter+' / '+chapters().length+' 章 · ':''}#${id}${rows[id].isSystem?' · Hide':''} · ${original?(supplements.size?'单楼只读补全 '+[...supplements.keys()].map(i=>'#'+i).join('、'):ids.some(i=>{const n=native(i);return n&&!n.querySelector('iframe')&&pendingHtml(n);})?'原生渲染 · HTML 小剧场未完成（检查渲染深度）':'原生渲染'):fallbackMode==='pending'?'原生渲染暂未就绪':fallbackMode==='formatted'?'静态格式化':'只读原文'}`);
  }catch(err){if(valid()){try{nativeUnavailable(id,err.message);active=id;closeDrawer();report('#'+id+' · 原生渲染暂未就绪');}catch{openDrawer();fail(err);}}}
- finally{if(token===session){busy=false;render();scheduleDuplicateCheck();}}
+ finally{if(token===session){busy=false;if(drawer.hidden)update();else render();scheduleDuplicateCheck();}}
 }
 function step(dir){const a=chapters();const r=dir<0?[...a].reverse().find(x=>x.id<active):a.find(x=>x.id>active);if(r)return jump(r.id);}
 function buildUI(){
@@ -1103,15 +1271,24 @@ function entrances(){const settings=$('#extensions_settings2')||$('#extensions_s
   menu.append(item);positionLaunch();
  }
 }
-function bind(){const c=context();if(!c?.eventSource?.on||bound===c.eventSource)return;bound=c.eventSource;const events=c.eventTypes||c.event_types||{};for(const n of ['CHAT_CHANGED','MESSAGE_DELETED','MESSAGE_EDITED','MESSAGE_SWIPED','MESSAGE_RECEIVED','MESSAGE_SENT','MORE_MESSAGES_LOADED'])if(events[n])bound.on(events[n],()=>{if(n==='CHAT_CHANGED'||n==='MESSAGE_DELETED'){if(reading)exit();cached=[];key='';if(n==='MESSAGE_DELETED'){marks.clear();active=-1;}}else if(reading&&!busy){clearTimeout(refreshTimer);refreshTimer=setTimeout(()=>{try{sync();if(rows[active]){if(fallbackId!==active){const ns=selectedIds().map(native);if(ns.every(Boolean)&&ns.some(n=>!n.classList.contains('stsd-selected')))focusNative(active);else scheduleDuplicateCheck();}render();}}catch(err){exit();fail(err);}},100);}});}
+function bind(){const c=context();if(!c?.eventSource?.on||bound===c.eventSource)return;bound=c.eventSource;const events=c.eventTypes||c.event_types||{};for(const n of ['CHAT_CHANGED','MESSAGE_DELETED','MESSAGE_EDITED','MESSAGE_SWIPED','MESSAGE_RECEIVED','MESSAGE_SENT','MORE_MESSAGES_LOADED'])if(events[n])bound.on(events[n],()=>{if(n==='CHAT_CHANGED'||n==='MESSAGE_DELETED'){if(reading)exit();cached=[];key='';if(n==='MESSAGE_DELETED'){marks.clear();active=-1;}}else if(reading&&!busy){clearTimeout(refreshTimer);const refreshSession=session;refreshTimer=setTimeout(()=>{if(!reading||busy||refreshSession!==session)return;try{sync();if(rows[active]){if(fallbackId!==active){const ns=selectedIds().map(native);if(ns.every(Boolean)&&ns.some(n=>!n.classList.contains('stsd-selected')))focusNative(active);else scheduleDuplicateCheck();}if(!drawer.hidden)render();else update();}}catch(err){exit();fail(err);}},100);}});}
 function observe(){const ch=$('#chat');if(ch!==observedChat){chatObserver?.disconnect();observedChat=ch;if(ch){chatObserver=new MutationObserver(records=>{
  if(!reading||busy||fallbackId===active)return;
- if(records.some(r=>r.type==='attributes'&&r.target.closest('.stsd-selected')))scheduleVerification();
- if(records.some(r=>r.target===ch)){if(rows[active]){const ns=selectedIds().map(native);if(ns.every(Boolean)){try{if(ns.some(n=>!n.classList.contains('stsd-selected')))focusFloor(active);else scheduleDuplicateCheck();}catch(err){console.warn('[Story Directory] native refresh:',err);}}else scheduleVerification();}else{exit();report('聊天界面已变化，请重新进入阅读');}}
+ for(const r of records)if(r.target===ch&&r.type==='childList'){
+  const ids=selectedIds();
+  for(const n of r.addedNodes)if(n.nodeType===1&&n.matches('.mes[mesid]')&&n.parentNode===ch&&!ids.includes(Number(n.getAttribute('mesid')))){
+   n.classList.remove('stsd-selected');override(n,{display:'none'});
+  }
+ }
+ if(records.every(r=>r.type==='attributes')){
+  if(records.some(r=>r.target.closest('.stsd-selected')))scheduleVerification();
+  return;
+ }
+ if(records.some(r=>r.target===ch&&r.type==='childList')){if(rows[active]){const ns=selectedIds().map(native);if(ns.every(Boolean)){try{if(ns.some(n=>!n.classList.contains('stsd-selected')))focusFloor(active);else scheduleDuplicateCheck();}catch(err){console.warn('[Story Directory] native refresh:',err);}}else scheduleVerification();}else{exit();report('聊天界面已变化，请重新进入阅读');}}
  else if(records.some(r=>{const node=r.target.nodeType===Node.ELEMENT_NODE?r.target:r.target.parentElement;return node?.closest('.stsd-selected');}))scheduleDuplicateCheck();
  });chatObserver.observe(ch,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:["open","class","style","hidden"]});}}}
 
-function boot(){try{if(!document.body)return;if(!root&&document.getElementById('stsd-root'))return;if(!root){buildUI();watchPanels();}entrances();if(!reading){positionLaunch();syncSkin();}bind();observe();if(reading){ensureLayer();if(prefs.auto)applyNight();}if(reading&&generating()){exit();report('检测到酒馆生成，已退出阅读');}}catch(err){fail(err);}}
+function boot(){try{if(!document.body)return;if(!root&&document.getElementById('stsd-root'))return;if(!root){buildUI();watchPanels();}entrances();if(!reading){positionLaunch();}bind();observe();if(reading){ensureLayer();}if(reading&&generating()){exit();report('检测到酒馆生成，已退出阅读');}}catch(err){fail(err);}}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
 setInterval(boot,1000);
 document.addEventListener('keydown',ev=>{if(reading&&ev.key==='Escape'){ev.preventDefault();if(!drawer.hidden){if(directoryPage==='list')closeDrawer();else showPage('list');}else exit();}},true);
