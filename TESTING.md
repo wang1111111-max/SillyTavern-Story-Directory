@@ -1,19 +1,32 @@
-# Testing / 测试
+# 1.7.7 测试记录
 
-- Node 22.16: 5 parser unit tests and extension entry syntax check passed. Run `npm test` locally.
-- A large private JSONL was checked locally for parsing only; no private data or excerpts are bundled.
-- `tests/smoke.html` contains a synthetic ST context and four fabricated messages. Serve the repo using a local static HTTP server and open `/tests/smoke.html` to try the UI without ST. Automated Chromium navigation in the development environment was blocked by administrator policy; browser smoke checks are NOT certified as passed.
-- GitHub Actions configuration is included but will only run once pushed to GitHub; matrix results are not yet available.
+Node 语法、清单、压缩包完整性和 jsdom 16.7.0 模拟测试。开发环境运行 npm install 后 npm test，插件运行本身无需安装 npm 依赖。此次使用现有 jsdom，未启用可选 canvas。
 
-## Before announcing a stable release
+模拟 1,406 条消息，320、390、1280 三组宽度参数。使用真实插件脚本，模拟宿主、布局尺寸和 innerText，未执行真实浏览器排版测试。模拟 #401 和 #403 为隐藏用户楼，#402 和 #404 为隐藏角色楼，原生 HTML 与原文不同。检查两组的顺序、标题、引用、iframe、单行高亮、搜索用户原话、独立设置和翻页。检查 #593 错文、#595 历史接口失败、#597 重复声明、#601 延迟摘要、手动纯文字模式、冻结消息和退出还原。更新仅模拟请求。
 
-Test against actual ST 1.13.x and the current release, in desktop Chrome and Android Chrome/iOS Safari; also test the staging branch if you intend to support it.
+## 待真实环境验收
 
-1. Install via HTTPS Git URL in ST. Confirm the extension manager loads the manifest and that the floating launcher appears.
-2. Open a plain chat and a custom scene-tag chat. Confirm both all-message and scene lists, title detection, search, paging and bookmarks. Check two separate chats do not share bookmarks.
-3. Jump to an unloaded early message, then back to a recent one. Verify the real `mesid` equals the selected floor.
-4. Toggle focus mode and verify native collapsible theater, regex-rendered cards and any Tavern Helper/MVU scripts. Exit focus mode and verify ordinary chat is restored.
-5. Start/stop generation, swipe/edit/delete a message, switch chats, resize the browser, and check the directory refreshes correctly. Check large histories on a phone without loading every message at once.
-6. Check disabled/uninstalled extension after refresh. Verify chat content remains unchanged. For bug reports include ST version, browser, and synthetic reproduction only.
+1. 使用测试聊天，系统浅色、酒馆深色，再反向检查。查看目录、只读正文和原生楼层。切换 22 px 和跟随主题，检查退出后原美化。
+2. 在手机和电脑查看 Hide 楼，核对正文第一句、中段和末句。检查原生小剧场和第三方摘要同时存在时的行为。退出后检查隐藏标记和上下文。
+3. 用有三百章以上的聊天，分别点击目录、输入章号、输入对应楼号。核对标题与正文，翻至下一章，确认仍优先原生模式。
+4. 展开重复声明并关闭折叠，检查普通正文。拖动悬浮图标、隐藏和恢复入口。
+5. 检查测试仓库安装与单插件更新，验证正式版未参与更新。
 
-Until these checks are completed, describe this as a public beta, not universally compatible or officially certified.
+尚未执行真实 SillyTavern、酒馆助手、第三方皮肤、手机、真实 Git 安装或线上更新测试。
+
+## 1.7.2 新增模拟检查
+
+390 宽度模拟手动 Popover API，其余两组使用固定定位。覆盖启动、进入阅读、退出、开关、找回、窗口缩放、宿主移除后的重挂载、菜单类名、设置整体折叠、继承的文字颜色及默认目录计数。没有验证真实 Android 浏览器顶层遮挡、原生主题 CSS 或终端浮窗。
+
+## 1.7.3 新增模拟
+
+等待 APP_READY、遮罩拦截、旧环境延迟、菜单与悬浮入口互斥、设置外层结构和无 jQuery 时的折叠、目录前景色读取。尚未在实际用户美化、原生 jQuery 动画及手机浏览器中验证。升级后刷新并在深浅主题分别检查。
+
+## 1.7.6 新增模拟
+
+模拟预设抽屉与 dialog 开闭、白色正文背景和浅金前景、青绿色扩展栏与中性目录、含标题和摘要的 HTML 正文、延迟替换为摘要后保留段落与加粗。检查退出时还原原有颜色。没有使用真实主题 CSS、真实手机或真实聊天数据。
+
+本版另测拖动与点击区分、位置记忆、两处设置同步、三种外观切换、统一搜索框按章节及楼号定位。
+
+## 1.7.7
+模拟壁纸和透明底，比较日间与夜间返回跟随后的目录、顶栏和底栏颜色变量。
