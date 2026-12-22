@@ -47,6 +47,11 @@ async function run(width){
  chat[613].mes='前文。开始声明：第一段\n变动的段落\n声明结束。后文。';
  chat[615].mes='开始声明：缺失结尾，必须保留。';
  chat[617].mes='独有前言第一行\n独有前言第二行\n开始声明：另一段声明结束。剧情';
+ chat[619].mes='<tucao>每次变化的吐槽</tucao><p>正文不变</p>';
+ chat[621].mes='<section><details open><summary style="color:red">小剧场</summary><p onclick="bad()">段评</p><script>bad()</script></details></section>后续正文';
+ chat[623].mes='**独有前言第一行**\n独有前言第二行\n保留文字';
+ chat[625].mes='<tucao>已去除标签的吐槽</tucao>其余剧情';
+ for(const id of [619,621,623,625])chat[id].is_system=true;
  const original=JSON.stringify(chat);
  chat.forEach(m=>{if(m.extra)Object.freeze(m.extra);Object.freeze(m)});Object.freeze(chat);
  function row(i,content){const n=d.createElement('div');n.className='mes';n.setAttribute('mesid',i);n.setAttribute('is_system',!!chat[i].is_system);n.innerHTML='<div class="mes_block"><div class="mes_text">'+content+'</div></div>';return n}
@@ -58,6 +63,7 @@ async function run(width){
  const c={chat,chatId:'test',name2:'A',updateMessageElement(m,{messageId}){assert.notEqual(m,chat[messageId]);
  if([402,404].includes(messageId))return row(messageId,'<h2>重排后的标题</h2><blockquote>美化后的正文'+messageId+'</blockquote><iframe style="visibility:visible;opacity:1"></iframe>');
  if(messageId===601)return row(messageId,'<p>段落一</p><p><strong>段落二</strong></p>');
+ if(messageId===625)return row(625,'已去除标签的吐槽其余剧情');
  if(messageId===593)return row(593,'第32章正文末尾');
  if(messageId===595)throw Error('历史接口不可用');
  if(messageId===597)return row(messageId,'<p>'+declaration+'</p><p>唯一内容甲</p>');
@@ -91,7 +97,7 @@ async function run(width){
  await click(q('.launch'));assert(q('.launch').hidden);assert(!q('.launch').openLayer);assert(q('.count').hidden);await jump(2);await wait(310);
  if(process.argv[2]){await jump(593);console.log(width,'before',q('.current').textContent,ch.querySelector('.stsd-selected')?.textContent);return;}
  assert.equal(body(),full);assert.equal(q('.list').children.length,40);
- assert.equal(root.querySelectorAll('.drawer .settings-page details').length,5);
+ assert.equal(root.querySelectorAll('.drawer .settings-page details.options').length,5);
  const custom=q('.drawer [data-body-tag]');
  assert.equal(custom.value,'');
  const setTag=v=>{custom.value=v;custom.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Enter'}));};
@@ -169,6 +175,12 @@ async function run(width){
  await click(ch.querySelector('.stsd-expand'));assert(body().includes('变动的段落'));
  await jump(615);await wait(280);assert(body().includes('必须保留'));
  await jump(617);await wait(300);assert(!body().includes('独有前言'));assert(!body().includes('另一段'));assert(body().includes('剧情'));
+ assert.equal(q('.drawer').querySelectorAll('details.advanced:not([open])').length,2);
+ choose(picker,'-1');choose(kind,'tag');assert(tail.hidden);assert(manual.closest('details').textContent.includes('tucao'));
+ manual.value='tucao';await click(tail.nextElementSibling.firstChild);await wait(250);
+ await jump(619);await wait(250);assert.equal(ch.querySelector('.stsd-selected tucao').style.display,'none');
+ await click(ch.querySelector('.stsd-expand'));assert.equal(ch.querySelector('.stsd-selected tucao').style.display,'');
+ await jump(625);await wait(250);assert(!body().includes('已去除标签的吐槽'));assert(body().includes('其余剧情'));
  choose(picker,'1');
  byChapter=false;await jump(601);await wait(380);
  assert(ch.querySelector('.stsd-selected .mes_text strong'));assert(!q('#stsd-fallback-message'));
@@ -200,6 +212,13 @@ async function run(width){
  await click(q('.turns button:last-child'));await wait(350);verifyPair(403,404);
  await jump(1);await wait(330);
  await click(q('.tools button:last-child'));assert.equal(body(),'用户原文'+full);
+ await jump(625);
+ const plain=()=>[...root.querySelectorAll('#stsd-fallback-message div')].map(n=>n.shadowRoot?.querySelector('.content')).filter(Boolean).pop();
+ assert.equal(plain().querySelector('[data-story-source=tucao]').style.display,'none');
+ await jump(621);const theater=plain().querySelector('details');assert(theater&&!theater.open);assert.equal(theater.querySelector('summary').textContent,'小剧场');
+ assert(!theater.querySelector('script,[style],[onclick]'));assert(plain().textContent.includes('后续正文'));
+ await click(theater.querySelector('summary'));assert(theater.open);
+ await jump(623);assert(!body().includes('独有前言'));assert(body().includes('保留文字'));
  await jump(611);assert(!body().includes('Phase'));assert(body().includes('正文仍在'));
  await jump(605);assert(!body().includes('data streams'));assert(body().includes('保留剧情甲'));
  await jump(617);assert(!body().includes('另一段'));assert(body().includes('剧情'));
@@ -236,7 +255,7 @@ async function run(width){
  w.fetch=async (url,opts)=>({ok:true,json:async()=>{
   if(url.endsWith('discover'))return ['SillyTavern-Story-Directory','SillyTavern-Story-Directory-Test'].map(n=>({name:'third-party/'+n,type:'local'}));
   if(url.endsWith('update')){target=JSON.parse(opts.body).extensionName;return {isUpToDate:true};}
-  return {version:'1.7.13'};
+  return {version:'1.7.15'};
  }});
  await click([...settings.querySelectorAll('button')].find(n=>n.textContent.includes('仅更新此插件')));
  assert.equal(target,'SillyTavern-Story-Directory');
