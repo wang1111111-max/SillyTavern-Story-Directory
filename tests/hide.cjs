@@ -108,6 +108,24 @@ async function run(width){
  setTag('');assert(q('.list').textContent.includes('前言庭院'));
  const users=q('.drawer [data-pref=users]');
  assert(!users.checked);
+ const star=id=>q('[data-mark-id="'+id+'"]');
+ await click(q('.dock-mark'));assert.equal(q('.dock-mark').textContent,'★');
+ await click(q('.dock button'));assert.equal(star(2).textContent,'★');
+ q('.list').scrollTop=100;await click(star(3));assert.equal(q('.list').scrollTop,100);
+ assert(!q('.drawer').hidden);assert.equal(body(),full);
+ assert(!q('.page-mark'));
+ const pageInput=q('.page-number'),go=q('.page-jump button');
+ pageInput.value='3';await click(go);assert.equal(pageInput.value,'3');assert.equal(q('.list').scrollTop,0);
+ assert.match(q('.list .item').textContent,/第 81 章/);assert.equal(body(),full);
+ pageInput.value='999';await click(go);assert(!pageInput.validity.valid);assert.match(q('.list .item').textContent,/第 81 章/);
+ pageInput.value='1';pageInput.dispatchEvent(new w.Event('input'));pageInput.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Enter'}));
+ assert.equal(star(2).textContent,'★');assert.equal(star(3).textContent,'★');
+ await click(q('.footer > button:last-child'));assert.equal(pageInput.value,'2');
+ await click(q('.footer > button:first-child'));assert.equal(pageInput.value,'1');
+ const fav=q('.filters select');fav.value='marks';fav.dispatchEvent(new w.Event('change'));
+ assert(pageInput.disabled);assert.equal(q('.list').children.length,2);await click(star(3));assert.equal(q('.list').children.length,1);
+ await click(star(2));assert(!q('.entry-mark'));assert.equal(q('.dock-mark').textContent,'☆');
+ fav.value='chars';fav.dispatchEvent(new w.Event('change'));await click(q('.head button:last-child'));
  const hasUser=()=>[...q('.list').children].some(el=>/user.*#6$/.test(el.querySelector('.meta').textContent));
  assert(!hasUser());await click(users);assert(hasUser());
  assert(d.querySelector('#stsd-controls').shadowRoot.querySelector('[data-pref=users]').checked);
@@ -201,9 +219,11 @@ async function run(width){
  };
  verifyPair(401,402);
  await click(q('.dock button'));search.value='独特用户问题401';search.dispatchEvent(new w.Event('input'));
- assert.equal(root.querySelectorAll('.list button').length,1);assert.match(q('.list button').textContent,/#402/);
+ assert.equal(root.querySelectorAll('.list .item').length,1);assert.match(q('.list button').textContent,/#402/);
  const beforeToggle=q('.current').textContent;
  await click(users);assert.match(q('.list button').textContent,/user.*#401/);verifyPair(401,402);
+ await click(star(401));assert.equal(star(401).textContent,'★');assert.equal(q('.dock-mark').textContent,'☆');
+ await click(star(401));
  await click(users);assert.equal(q('.current').textContent,beforeToggle);verifyPair(401,402);
  search.value='';search.dispatchEvent(new w.Event('input'));await click(q('.head button:last-child'));await click(q('.dock button'));
  assert.equal(root.querySelectorAll('.list button[aria-current=true]').length,1);
@@ -255,7 +275,7 @@ async function run(width){
  w.fetch=async (url,opts)=>({ok:true,json:async()=>{
   if(url.endsWith('discover'))return ['SillyTavern-Story-Directory','SillyTavern-Story-Directory-Test'].map(n=>({name:'third-party/'+n,type:'local'}));
   if(url.endsWith('update')){target=JSON.parse(opts.body).extensionName;return {isUpToDate:true};}
-  return {version:'1.7.15'};
+  return {version:'1.7.17'};
  }});
  await click([...settings.querySelectorAll('button')].find(n=>n.textContent.includes('仅更新此插件')));
  assert.equal(target,'SillyTavern-Story-Directory');

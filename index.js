@@ -1,4 +1,4 @@
-// Story Directory 1.7.15 — isolated reader controls, native message rendering.
+// Story Directory 1.7.17 — isolated reader controls, native message rendering.
 (()=>{
 // Story Directory 1.2.1 — bundled parser, no secondary module request.
 // Read-only parser: no HTML execution, no chat writes.
@@ -66,7 +66,7 @@ function matches(row,q,filter,marks) {
   return `${row.scene} ${row.title} ${row.preview}`.toLowerCase().includes(query) || row.searchable.includes(query);
 }
 
-const VERSION='1.7.15', NS='st-story-dir';
+const VERSION='1.7.17', NS='st-story-dir';
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
 const context=()=>globalThis.SillyTavern?.getContext?.();
 const chatKey=c=>JSON.stringify([c?.characterId??null,c?.groupId??null,c?.chatId??null]);
@@ -425,6 +425,14 @@ function settingsPanel(box,updates=[]){
  adv.append(e('p','meta','轻触图标阅读，按住可拖动。关闭后从快捷菜单进入。'),...updates);
 }
 const optionsCSS=`
+
+.drawer .list .story-entry{display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:center;flex:none;border-bottom:1px solid var(--line)}
+.drawer .list .story-entry .item{min-width:0;border-bottom:0}
+.drawer .list .story-entry .entry-mark,.dock .dock-mark{font-size:21px;line-height:1;min-width:40px;padding:0;min-height:42px;background:transparent;border:0;touch-action:manipulation}
+.drawer .list .story-entry .entry-mark[aria-pressed=true]{color:var(--accent);background:var(--active)}
+.dock .current{min-width:0}
+@media(max-width:360px){.dock .dock-mark{min-width:34px}.dock.dock{gap:3px}}
+
 .advanced{border-top:1px solid var(--line);margin-top:6px;padding:4px 0}
 .advanced summary small{display:block;font-size:.9em;font-weight:400;line-height:1.55;color:var(--muted);margin-top:4px}
 .advanced .meta{white-space:normal;line-height:1.6;overflow-wrap:anywhere}
@@ -434,7 +442,7 @@ const optionsCSS=`
 .launch{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;border-radius:50%!important;display:grid;place-items:center;cursor:grab;padding:0!important;background:var(--bar)!important;color:var(--bar-fg)!important}
 .launch svg{pointer-events:none}
 .drawer .filters .search-guide{grid-column:1/-1;font-size:12px;color:var(--muted);line-height:1.5}
-.drawer .directory-actions.directory-actions{grid-template-columns:1fr 46px}
+
 .drawer[data-follow] .head,.dock[data-follow]{background:var(--bar);color:var(--bar-fg);border-radius:var(--story-radius);padding:7px}
 .drawer[data-follow] .head strong,.drawer[data-follow] .head button,.dock[data-follow] .current,.dock[data-follow] button{background:transparent;color:var(--bar-fg);border-color:currentColor}
 .drawer[data-follow],.turnbar[data-follow],.drawer[data-follow] :is(select,input,button,.options){border-radius:var(--story-radius)}
@@ -448,7 +456,13 @@ const optionsCSS=`
 .drawer .head strong{flex:1}
 .drawer .filters{position:relative}
 .drawer .filters .count{grid-column:1/-1}
-.drawer .directory-actions{display:grid;grid-template-columns:1fr 1fr 44px;gap:6px}
+.drawer .directory-actions{display:grid;grid-template-columns:1fr}
+.drawer .footer.footer{gap:4px;flex-wrap:nowrap}
+.drawer .footer.footer button{padding:5px 7px;min-height:40px;min-width:0;font-size:14px}
+.page-jump{display:flex;gap:5px;align-items:center;min-width:0;white-space:nowrap}
+.drawer .footer .page-number{appearance:textfield;box-sizing:border-box;width:3.3em;min-width:0;height:38px;border:1px solid var(--line);border-radius:8px;background:var(--tile);color:var(--fg);text-align:center;padding:2px;font:inherit;font-size:16px}
+.page-number::-webkit-inner-spin-button,.page-number::-webkit-outer-spin-button{appearance:none;margin:0}
+@media(max-width:360px){.drawer .footer.footer button{padding-inline:4px;font-size:13px}.page-jump{gap:3px}}
 .directory-actions button{min-height:38px;padding:4px;background:var(--tile);border:0}
 .drawer .settings-page,.drawer .jump-page{flex:1;overflow-y:auto;min-height:0;overscroll-behavior:contain}
 .drawer .settings-page details.options{max-height:none;overflow:visible;margin-bottom:8px}
@@ -962,7 +976,36 @@ function nativeNodes(id){return $$('#chat .mes[mesid="'+id+'"]').filter(n=>!n.pa
 function renderScore(n){return n.querySelectorAll('iframe').length*100+n.querySelectorAll('details,video,canvas').length*5;}
 function native(id){const nodes=nativeNodes(id);return nodes.reverse().sort((a,b)=>{const ar=renderScore(a),br=renderScore(b);return ar>0&&br>0&&hasRawHtml(a)!==hasRawHtml(b)?Number(hasRawHtml(a))-Number(hasRawHtml(b)):br-ar;})[0]||null;}
 function chapters(){return chapterList.length?chapterList:rows;}
-function update(){updateRenderMode();const r=rows[active];current.textContent=r?`${r.chapter?'第 '+r.chapter+' / '+chapters().length+' 章 · ':''}${r.title}`:'请选择章节';current.title=r?`#${r.id} ${r.title}`:'';if(pairMode&&r)current.textContent='U+C · '+current.textContent;if(modeSelect){modeSelect.value=pairMode?'pair':'char';modeSelect.disabled=busy;}prev.disabled=busy||!(chapters()[0]?.id<active);next.disabled=busy||!(chapters()[chapters().length-1]?.id>active);mark.disabled=busy||!r;mark.textContent=marks.has(active)?'★':'☆';mark.title=marks.has(active)?'取消收藏':'收藏';}
+let pageTotal,pageGo;
+function paintMark(button,id){
+ const on=marks.has(id);
+ button.textContent=on?'★':'☆';
+ button.title=(on?'取消收藏':'收藏')+' #'+id;
+ button.setAttribute('aria-label',button.title);
+ button.setAttribute('aria-pressed',String(on));
+ button.disabled=busy||!rows[id];
+}
+function visibleStars(){return list.querySelectorAll('[data-mark-id]');}
+function commitMarks(){
+ save();paintMark(mark,active);
+ if(drawer.hidden)return;
+ if(filter.value==='marks'){
+  const top=list.scrollTop;render();list.scrollTop=top;
+ }else{
+  for(const star of visibleStars()){
+   const id=Number(star.dataset.markId);
+   if(star.getAttribute('aria-pressed')!==String(marks.has(id)))paintMark(star,id);
+  }
+ 
+ }
+}
+function toggleMark(id){
+ if(!reading||busy||!rows[id]||key!==chatKey(context()))return;
+
+ if(marks.has(id))marks.delete(id);else marks.add(id);
+ commitMarks();
+}
+function update(){updateRenderMode();const r=rows[active];current.textContent=r?`${r.chapter?'第 '+r.chapter+' / '+chapters().length+' 章 · ':''}${r.title}`:'请选择章节';current.title=r?`#${r.id} ${r.title}`:'';if(pairMode&&r)current.textContent='U+C · '+current.textContent;if(modeSelect){modeSelect.value=pairMode?'pair':'char';modeSelect.disabled=busy;}prev.disabled=busy||!(chapters()[0]?.id<active);next.disabled=busy||!(chapters()[chapters().length-1]?.id>active);paintMark(mark,active);}
 let directoryPage='list';
 function showPage(name){
  directoryPage=name;
@@ -993,6 +1036,7 @@ function resultsForDrawer(){
  return out;
 }
 function render(results=resultsForDrawer()){
+
  const max=Math.max(0,Math.ceil(results.length/pageSize)-1);
  page=Math.max(0,Math.min(page,max));list.replaceChildren();
  for(const r of results.slice(page*pageSize,(page+1)*pageSize)){
@@ -1001,13 +1045,18 @@ function render(results=resultsForDrawer()){
   const parts=[r.isUser?'user':r.chapter?'第 '+r.chapter+' 章':'单楼',ids.map(i=>'#'+i).join(' – ')];
   if(ids.some(i=>rows[i].isSystem))parts.push('Hide');
   if(r.theater)parts.push('小剧场');
-  if(ids.some(i=>marks.has(i)))parts.push('★');
-  b.append(e('span','meta',parts.join('  ·  ')),e('strong','',r.title));list.append(b);
+  const row=e('div','story-entry');
+  const star=btn('',()=>toggleMark(r.id),'entry-mark');
+  star.dataset.markId=String(r.id);paintMark(star,r.id);
+  b.append(e('span','meta',parts.join('  ·  ')),e('strong','',r.title));row.append(b,star);list.append(row);
  }
+
  if(!results.length)list.append(e('p','','没有匹配的楼层'));
  count.hidden=filter.value==='chars'&&!search.value.trim();
  count.textContent=count.hidden?'':'找到 '+results.length+' 条';
- pager.textContent=(page+1)+' / '+(max+1);backPage.disabled=page===0;forwardPage.disabled=page===max;update();
+ pager.setCustomValidity('');pager.value=String(page+1);pager.max=String(max+1);
+ pageTotal.textContent='/ '+(max+1);pager.disabled=pageGo.disabled=max===0;
+ backPage.disabled=page===0;forwardPage.disabled=page===max;update();
 }
 function openDrawer(){
  applyNight();drawer.hidden=false;showPage('list');
@@ -1015,7 +1064,7 @@ function openDrawer(){
  const idx=results.findIndex(r=>r.id===active);
  if(idx>=0)page=Math.floor(idx/pageSize);
  render(results);list.scrollTop=0;
- const item=list.querySelector('[aria-current=true]');
+ const item=list.querySelector('[aria-current=true]')?.parentElement;
  if(item)list.scrollTop=Math.max(0,item.offsetTop-list.offsetTop-(list.clientHeight-item.offsetHeight)/2);
 }
 function closeDrawer(){drawer.hidden=true;}
@@ -1302,7 +1351,8 @@ function step(dir){const a=chapters();const r=dir<0?[...a].reverse().find(x=>x.i
 function buildUI(){
  root=shadowHost('stsd-root',document.body,true);launch=btn('',start,'surface launch');launch.hidden=true;enableDrag();
  dock=e('section','surface dock');dock.hidden=true;current=e('span','current','请选择章节');
- nightToggle=btn('☾',toggleNight,'night-toggle');dock.append(btn('☰ 目录',openDrawer),current,nightToggle,btn('退出',exit));
+ mark=btn('☆',()=>toggleMark(active),'dock-mark');
+ nightToggle=btn('☾',toggleNight,'night-toggle');dock.append(btn('☰ 目录',openDrawer),current,mark,nightToggle,btn('退出',exit));
  turnbar=e('section','surface turnbar');turnbar.hidden=true;status=e('div','status','');status.setAttribute('aria-live','polite');
  const turns=e('div','turns');prev=btn('← 上一章',()=>step(-1));next=btn('下一章 →',()=>step(1));turns.append(prev,next);turnbar.append(status,turns);
  drawer=e('section','surface drawer');drawer.hidden=true;const head=e('div','head');
@@ -1316,8 +1366,32 @@ function buildUI(){
   ev.preventDefault();const results=resultsForDrawer();
   if(results.length===1){search.blur();jump(results[0].id);}else{render();search.blur();}
  });filter=e('select');for(const [value,text] of [['chars','小说章节'],['hide','Hide 楼层'],['all','全部楼层'],['theater','小剧场'],['marks','收藏']]){const o=e('option','',text);o.value=value;filter.append(o);}search.addEventListener('input',()=>{page=0;render();list.scrollTop=0;});filter.addEventListener('change',()=>{page=0;render();list.scrollTop=0;});filters.append(search,filter,e('div','search-guide','输入 302 找第 302 章，输入 #593 找第 593 楼'));
- mark=btn('☆',()=>{if(active>=0){marks.has(active)?marks.delete(active):marks.add(active);save();update();}});actionsRow.append(mark);
- count=e('div','meta count');drawerStatus=e('div','drawerstatus');drawerStatus.setAttribute('aria-live','polite');list=e('div','list');pager=e('span','meta');const footer=e('div','row space footer');backPage=btn('上一页',()=>{page--;render();list.scrollTop=0;});forwardPage=btn('下一页',()=>{page++;render();list.scrollTop=0;});footer.append(backPage,pager,forwardPage);const config=e('div','settings-page');
+ count=e('div','meta count');drawerStatus=e('div','drawerstatus');drawerStatus.setAttribute('aria-live','polite');list=e('div','list');pager=e('input','page-number');
+ pager.type='number';pager.min='1';pager.step='1';pager.inputMode='numeric';pager.enterKeyHint='go';
+ pager.setAttribute('aria-label','目录页码');
+ pager.onfocus=()=>pager.select();
+ pageTotal=e('span','meta');
+ const footer=e('div','row space footer'),jumpBox=e('div','page-jump');
+ const goToPage=value=>{
+  if(busy)return;
+  const target=Number(value);
+  if(!/^[0-9]+$/.test(value)||target<1||target>Number(pager.max)){
+   pager.setCustomValidity('请输入 1 到 '+pager.max+' 之间的整数');pager.reportValidity();return;
+  }
+  pager.blur();page=target-1;render();list.scrollTop=0;
+ };
+ pager.oninput=()=>pager.setCustomValidity('');
+ pager.onkeydown=ev=>{
+  ev.stopPropagation();
+  if(ev.key==='Enter'&&!ev.isComposing){ev.preventDefault();goToPage(pager.value);}
+  if(ev.key==='Escape'){pager.value=String(page+1);pager.setCustomValidity('');pager.blur();}
+ };
+ pageGo=btn('跳转',()=>goToPage(pager.value));
+ jumpBox.append(pager,pageTotal,pageGo);
+ backPage=btn('上一页',()=>goToPage(String(page)));
+ forwardPage=btn('下一页',()=>goToPage(String(page+2)));
+ footer.append(backPage,jumpBox,forwardPage);
+ const config=e('div','settings-page');
  settingsPanel(config);
  config.querySelector('details').open=true;
  
