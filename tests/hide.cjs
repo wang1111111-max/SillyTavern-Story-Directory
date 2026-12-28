@@ -275,7 +275,7 @@ async function run(width){
  w.fetch=async (url,opts)=>({ok:true,json:async()=>{
   if(url.endsWith('discover'))return ['SillyTavern-Story-Directory','SillyTavern-Story-Directory-Test'].map(n=>({name:'third-party/'+n,type:'local'}));
   if(url.endsWith('update')){target=JSON.parse(opts.body).extensionName;return {isUpToDate:true};}
-  return {version:'1.7.17'};
+  return {version:'1.7.18'};
  }});
  await click([...settings.querySelectorAll('button')].find(n=>n.textContent.includes('仅更新此插件')));
  assert.equal(target,'SillyTavern-Story-Directory');
@@ -283,3 +283,10 @@ async function run(width){
  }finally{w.close()}
 }
 (async()=>{for(const width of [320,390,1280])await run(width)})().catch(e=>{console.error(e);process.exitCode=1});
+
+for(const prefix of ['<prelude><step>','']){
+ const message=prefix+'示例：`<content>`（空一行 → 终止确认`</content>`</step></prelude><content>真正的日记</content>';
+ assert.equal(label(message,''),'真正的日记');
+ assert.equal(label(message,'content'),'真正的日记');
+}
+assert.equal(label('<prelude>序章</prelude>'),'序章');
