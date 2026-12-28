@@ -1,4 +1,4 @@
-// Story Directory 1.7.22 — isolated reader controls, native message rendering.
+// Story Directory 1.7.25 — isolated reader controls, native message rendering.
 (()=>{
 // Story Directory 1.2.1 — bundled parser, no secondary module request.
 // Read-only parser: no HTML execution, no chat writes.
@@ -78,7 +78,7 @@ function matches(row,q,filter,marks) {
   return `${row.scene} ${row.title} ${row.preview}`.toLowerCase().includes(query) || row.searchable.includes(query);
 }
 
-const VERSION='1.7.22', NS='st-story-dir';
+const VERSION='1.7.25', NS='st-story-dir';
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
 const hostContext=()=>globalThis.SillyTavern?.getContext?.();
 let archive=null, catalog=null, pending=null, switchPanel;
@@ -140,20 +140,22 @@ function branchGraph(ids){
  for(const kids of children.values())kids.sort((a,b)=>(parents.get(a).floor??Infinity)-(parents.get(b).floor??Infinity));
  return {parents,children};
 }
-async function openInTavern(){
- if(!archive||busy||openingNative||generating())return;
- const host=hostContext(),id=archive.chatId,group=host.groupId,who=host.characterId;
+async function openInTavern(id=archive?.chatId,floor){
+ if(!id||busy||openingNative||generating())return;
+ const host=hostContext(),group=host.groupId,who=host.characterId;
  const open=group==null?host.openCharacterChat:host.openGroupChat;
  if(typeof open!=='function')throw Error('当前酒馆没有提供聊天切换接口');
- if(!globalThis.confirm('切换到「'+id+'」并使用酒馆原生渲染？退出阅读后将留在这个聊天。'))return;
+ if(!globalThis.confirm('将用酒馆原生渲染打开「'+id+'」'+(Number.isInteger(floor)?'，定位到分支起点 #'+floor:'')+'。\n退出剧情阅读后，酒馆仍停留在这个对话，继续发消息也会使用它的上下文。确定切换吗？'))return;
  openingNative=true;
  try{
+  const known=new Map(linksByChat);
   save();exit();
   if(group==null)await open.call(host,id);else await open.call(host,group,id);
   const live=hostContext();
   if(live.chatId!==id||live.groupId!==group||(group==null&&live.characterId!==who))throw Error('未切换到指定存档，请检查酒馆当前聊天');
   staticReading=false;
-  await start(true);
+  known.forEach((v,k)=>linksByChat.set(k,v));
+  await start(true,floor);
  }finally{openingNative=false;}
 }
 function switchChats(){
@@ -165,11 +167,22 @@ function switchChats(){
  const tip=e('div','meta'),items=e('div','archive-list');
  const refresh=btn('刷新',()=>{catalog=null;snapshots.clear();linksByChat.clear();collapsedChats.clear();switchChats();});
  const tools=e('div','archive-tools');tools.append(input,refresh);
+ const route=e('select','chat-route');
+ route.setAttribute('aria-label','打开聊天的方式');
+ const native=e('option','','酒馆原生 · 切换当前对话');native.value='native';
+ native.disabled=typeof (group?host.openGroupChat:host.openCharacterChat)!=='function';
+ const quick=e('option','','快速预览 · 保留当前对话');quick.value='quick';
+ route.append(native,quick);route.value=native.disabled?'quick':'native';
+ const hint=()=>{tip.textContent=route.value==='native'?'切换前会询问。退出阅读后仍停留在新对话。':'只预览存档，不运行动态小剧场。';};
+ route.onchange=hint;
+ tools.append(route);
  switchPanel.replaceChildren(tools,tip,items);
  const valid=signal=>!signal.aborted&&reading&&!drawer.hidden&&directoryPage==='chats'&&original===chatKey(hostContext());
  rememberLinks(host);if(archive&&!linksByChat.has(archive.chatId))rememberLinks(archive);
  async function choose(id,floor){
   cancelSwitch();
+  if(route.value==="native"&&id!==currentId)return openInTavern(id,floor);
+  if(route.value==="native"&&archive)staticReading=false;
   if(id===String(context().chatId)&&(!archive||snapshots.has(id))){if(Number.isInteger(floor))await jump(floor);else openDrawer();return;}
   const signal=(pending=new AbortController()).signal;
   tip.textContent='正在读取 '+id+'…';
@@ -240,8 +253,8 @@ function switchChats(){
    }
    row.append(item);
    if(Number.isInteger(edge?.floor)){
-    const back=btn('↖ #'+edge.floor,()=>choose(edge.from,edge.floor),'tree-origin');
-    back.title='回到 '+edge.from+' 的分支起点';back.setAttribute('aria-label',back.title);row.append(back);
+    const back=btn('回到分支起点 · #'+edge.floor,()=>choose(edge.from,edge.floor),'tree-origin');
+    back.title='回到 '+edge.from+' 的分支起点 #'+edge.floor;back.setAttribute('aria-label',back.title);row.append(back);
    }
    fragment.append(row);
   }
@@ -261,7 +274,7 @@ function switchChats(){
     catalog=Object.values(data).map(x=>x?.file_name).filter(x=>typeof x==='string').map(x=>x.replace(/\.jsonl$/i,'')).sort((a,b)=>b.localeCompare(a,undefined,{numeric:true}));
    }catch(err){if(valid(signal))tip.textContent=err.message+'，请点刷新重试。';return;}
   }
-  tip.textContent='点名称快读，点 ↖ 楼号回到分支起点。仅显示已识别的关联。';
+  hint();
   draw();
  }
  listChats();
@@ -1098,7 +1111,7 @@ function syncDirectory(){
   if(!ownTheme){ownTheme=e('style');ownTheme.id='stsd-independent';document.head.append(ownTheme);}
   const rules=`body.stsd-reading #sheld,body.stsd-reading #chat,body.stsd-reading #chat .mes.stsd-selected,body.stsd-reading #chat .stsd-selected :is(.mes_block,.mes_text,.stsd-prose-copy){background:${color(bg)}!important;color:${color(fg)}!important}
   body.stsd-reading #chat{background:var(--stsd-lake-${dark?'night':'day'},none) center bottom 52px / cover no-repeat ${color(bg)}!important;padding-bottom:23dvh!important}
-  body.stsd-reading #chat .mes.stsd-selected .mes_block{box-sizing:border-box!important;padding:clamp(14px,4vw,34px)!important;background:${dark?'#102636d9':'#fff9eae0'}!important;border:1px solid #bd995f99!important;outline:1px solid #bf9c644d;outline-offset:-6px;border-radius:6px 14px 6px 14px!important;box-shadow:0 6px 18px #121e2b17}
+  body.stsd-reading #chat .mes.stsd-selected .mes_block{box-sizing:border-box!important;padding:clamp(14px,4vw,34px)!important;background:${dark?'#102636d9':'#f8fbfff0'}!important;border:1px solid #bd995f99!important;outline:1px solid #bf9c644d;outline-offset:-6px;border-radius:6px 14px 6px 14px!important;box-shadow:0 6px 18px #121e2b17}
   body.stsd-reading #chat .mes.stsd-selected .mes_text{line-height:1.92!important}
   body.stsd-reading #chat .mes.stsd-selected,body.stsd-reading #chat .stsd-selected :is(.mes_text,.stsd-prose-copy){background:transparent!important}
   body.stsd-reading #chat .stsd-selected :is(.mes_text,.stsd-prose-copy){font-family:${font}!important;font-size:${size}!important}
@@ -1113,12 +1126,12 @@ function applyNight(){
 
  const value=prefs.auto?'auto':nightMode?'night':'day';
  for(const panel of [root,settingsRoot])for(const control of panel?.querySelectorAll('[data-appearance]')||[])control.value=value;
- nightToggle.hidden=prefs.auto;
- nightToggle.textContent=nightMode?'☀':'☾';
- nightToggle.title=nightMode?'切换日间':'切换夜间';
+ nightToggle.hidden=false;
+ nightToggle.textContent=prefs.auto?'◐':nightMode?'☀':'☾';
+ nightToggle.title=prefs.auto?'使用阅读美化 · '+(nightMode?'夜间':'日间'):nightMode?'切换日间':'切换夜间';
  nightToggle.setAttribute('aria-label',nightToggle.title);
 }
-function toggleNight(){setAppearance(nightMode?'day':'night');}
+function toggleNight(){setAppearance(prefs.auto?(nightMode?'night':'day'):nightMode?'day':'night');}
 function e(tag,cls,text){const n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n;}
 function btn(text,fn,cls){const b=e('button',cls,text);b.type='button';b.addEventListener('click',ev=>{ev.preventDefault();ev.stopPropagation();Promise.resolve().then(fn).catch(fail);});return b;}
 function imp(n,p,v){n.style.setProperty(p,v,'important');}
@@ -1539,7 +1552,7 @@ function focusFloor(id){
  catch(err){nativeIssue=err?.message||String(err);nativeUnavailable(id,nativeIssue);jumpRoute='native-unavailable';return false;}
 }
 function exit(){resetSwitch();clearTimeout(refreshTimer);exceptionFloors.clear();clearTimeout(verifyTimer);verifyTimer=null;session++;reading=false;busy=false;applyNight();clearTimeout(duplicateTimer);restoreAll();removeTemporary();$$('#chat .stsd-selected').forEach(n=>n.classList.remove('stsd-selected'));closeDrawer();dock.hidden=true;turnbar.hidden=true;layerOff();positionLaunch();const ch=$('#chat');if(ch)ch.scrollTop=previousScroll;report('已退出阅读模式');}
-async function start(resume=false){if(openingNative&&resume!==true)return;if(reading){openDrawer();return;}if(busy){report('正在打开阅读器');return;}try{sync();if(!rows.length)throw Error('请先打开有消息的聊天');if(generating())throw Error('酒馆当前报告正在生成，请结束后重试');if(!$('#chat'))throw Error('未找到原生聊天容器');previousScroll=$('#chat').scrollTop;reading=true;session++;applyNight();hideLaunch();dock.hidden=false;turnbar.hidden=false;layerOn();report('正在准备阅读…');filter.value=rows.some(included)?'chars':'all';search.value='';let target=rows[active]&&included(rows[active])?rows[active]:null;if(!target){const a=chapters(),mounted=new Set($$('#chat .mes[mesid]').map(n=>Number(n.getAttribute('mesid'))));target=[...a].reverse().find(r=>mounted.has(r.id))||a[a.length-1];}if(!target){filter.value='all';target=rows[0];}layout();render();await jump(target.id);}catch(err){if(reading)exit();fail(err);}}
+async function start(resume=false,floorId){if(openingNative&&resume!==true)return;if(reading){openDrawer();return;}if(busy){report('正在打开阅读器');return;}try{sync();if(!rows.length)throw Error('请先打开有消息的聊天');if(generating())throw Error('酒馆当前报告正在生成，请结束后重试');if(!$('#chat'))throw Error('未找到原生聊天容器');previousScroll=$('#chat').scrollTop;reading=true;session++;applyNight();hideLaunch();dock.hidden=false;turnbar.hidden=false;layerOn();report('正在准备阅读…');filter.value=rows.some(included)?'chars':'all';search.value='';let target=rows[floorId]||null;if(!target)target=rows[active]&&included(rows[active])?rows[active]:null;if(!target){const a=chapters(),mounted=new Set($$('#chat .mes[mesid]').map(n=>Number(n.getAttribute('mesid'))));target=[...a].reverse().find(r=>mounted.has(r.id))||a[a.length-1];}if(!target){filter.value='all';target=rows[0];}layout();render();await jump(target.id);if(Number.isInteger(floorId)&&!rows[floorId])report("找不到原分支起点，已打开存档");}catch(err){if(reading)exit();fail(err);}}
 async function jump(id){
  if(!reading)return;if(busy){report('正在加载楼层，请稍候，或退出阅读。');return;}
  clearTimeout(refreshTimer);clearTimeout(verifyTimer);verifyTimer=null;sync();if(!Number.isInteger(id)||!rows[id]){report('楼层不存在（从 0 开始）');return;}
@@ -1592,6 +1605,38 @@ async function jump(id){
 }
 function step(dir){const a=chapters();const r=dir<0?[...a].reverse().find(x=>x.id<active):a.find(x=>x.id>active);if(r)return jump(r.id);}
 const glassCSS=`
+.archive-tools{flex-wrap:wrap}
+.archive-tools .chat-route{flex:1 0 100%;min-width:0;width:100%;font:inherit;color:var(--fg);background:var(--bg)}
+.tree-row{flex-wrap:wrap}
+.tree-row .tree-origin{flex-basis:100%;text-align:right;border:0;border-top:1px dashed var(--line);border-radius:0}
+.photo-band{display:none}
+:host([data-glass]){--print:var(--stsd-lake-day);--shade:#142f4a30;--foil:#ab885c}
+:host([data-glass][data-stsd-night]){--print:var(--stsd-lake-day);--shade:#05183393;--foil:#e9cb90}
+:host([data-glass]) .photo-band{
+ display:flex;align-items:center;position:relative;isolation:isolate;overflow:hidden;
+ height:clamp(44px,8svh,78px);padding:0 14px;border-radius:13px 13px 4px 4px;
+ background:linear-gradient(90deg,#102942c9,transparent 74%),linear-gradient(var(--shade),var(--shade)),var(--art) center 70% / cover;
+ color:#fff9ea;font:italic 500 clamp(20px,5vw,28px)/1 Georgia,"Times New Roman",serif;
+ letter-spacing:.035em;text-shadow:0 1px 4px #102534}
+:host([data-glass]) .photo-band:before{content:"";position:absolute;inset:5px;border:1px solid #ffedc888;border-radius:9px 9px 1px 1px;z-index:-1}
+:host([data-glass]) .photo-band:after{content:"";position:absolute;right:6%;width:20%;height:78%;background:linear-gradient(var(--shade),var(--shade)),var(--print) center 72% / cover;transform:rotate(-6deg);border:3px solid #fff8e9;box-shadow:0 3px 8px #0b223889,7px 6px 0 -2px var(--foil)}
+:host([data-glass]) :is(.surface.dock,.surface.turnbar,.surface.drawer){outline:1px solid color-mix(in srgb,var(--foil) 58%,transparent);outline-offset:-3px}
+:host([data-glass]) .drawer .head strong{font-family:"Songti SC","Noto Serif CJK SC",serif;letter-spacing:.1em}
+:host([data-glass]) .photo-band{height:clamp(54px,10svh,92px)}
+.photo-band .summit{position:absolute;inset:0;z-index:-2;pointer-events:none}
+.photo-band .caption{font:italic 400 clamp(14px,min(4.5vw,3.4svh),19px)/1.22 "Baskerville","Georgia","Times New Roman",serif;letter-spacing:.012em;text-shadow:0 1px 4px #071627,0 0 9px #071627ab;max-width:68%}
+.photo-band .caption:before,.photo-band .caption:after{display:block}
+.photo-band .caption:before{content:"Even a mountain"}
+.photo-band .caption:after{content:"begins again at dawn.";padding-left:.55em}
+:host([data-stsd-night]) .caption:before{content:"A star is a moment"}
+:host([data-stsd-night]) .caption:after{content:"still reaching us."}
+:host([data-glass][data-stsd-night]) .photo-band{background:#142546}
+:host([data-stsd-night]) .summit:before,:host([data-stsd-night]) .summit:after{content:"";position:absolute;inset:0}
+:host([data-stsd-night]) .summit:before{background:var(--art) center 65% / cover;filter:brightness(3);mix-blend-mode:screen}
+:host([data-stsd-night]) .summit:after{background:var(--print) center 60% / 100% 310%;filter:grayscale(1) brightness(.75);mix-blend-mode:luminosity;mask-image:linear-gradient(transparent 28%,black 63%);-webkit-mask-image:linear-gradient(transparent 28%,black 63%)}
+:host([data-stsd-night]) .photo-band:after{filter:saturate(.45)}
+@media(max-height:540px){:host([data-glass]) .photo-band{display:none}}
+
 .tree-tabs{display:flex;margin-top:10px;border-bottom:1px solid var(--line)}
 .tree-tabs button{flex:1;background:transparent;border:none;border-radius:0;color:var(--muted)}
 .tree-tabs [aria-pressed=true]{color:var(--accent);box-shadow:inset 0 -2px var(--accent);font-weight:600}
@@ -1605,8 +1650,8 @@ const glassCSS=`
 .archive-bar{justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:8px;margin-bottom:16px}
 .archive-bar .meta{min-width:0;overflow-wrap:anywhere}
 :host([data-glass]){
- --art:var(--stsd-lake-day,none);--wash:linear-gradient(130deg,#fff9eace,#f9f4e9a8 60%,#fff7e399);
- --pane:#fff9eae0;--rim:#ffffffd9;--tone:#315d57;--paper:#f6efdd;--glint:#fff8}
+ --art:var(--stsd-lake-day,none);--wash:linear-gradient(130deg,#f7fbffed,#f1f7ffe0 60%,#fff5e8cd);
+ --pane:#f8fbfff0;--rim:#ffffffd9;--tone:#345377;--paper:#f6efdd;--glint:#fff8}
 :host([data-glass][data-stsd-night]){
  --art:var(--stsd-lake-night,none);--wash:linear-gradient(130deg,#0c2133c9,#102636a6 60%,#0b1b2b99);
  --pane:#102636e0;--rim:#d3e7ff4d;--tone:#f3d69c;--paper:#101a30;--glint:#dbeaff18}
@@ -1669,7 +1714,7 @@ function buildUI(){
  mark=btn('☆',()=>toggleMark(active),'dock-mark');
  nightToggle=btn('☾',toggleNight,'night-toggle');dock.append(btn('☰ 目录',openDrawer),current,mark,nightToggle,btn('退出',exit));
  turnbar=e('section','surface turnbar');turnbar.hidden=true;status=e('div','status','');status.setAttribute('aria-live','polite');
- const turns=e('div','turns');prev=btn('← 上一章',()=>step(-1));next=btn('下一章 →',()=>step(1));turns.append(prev,next);turnbar.append(status,turns);
+ const turns=e('div','turns');prev=btn('← 上一章',()=>step(-1));next=btn('下一章 →',()=>step(1));turns.append(prev,next);const band=e('div','photo-band','');band.append(e('span','summit'),e('span','caption'));band.setAttribute('aria-hidden','true');turnbar.append(band,status,turns);
  drawer=e('section','surface drawer');drawer.hidden=true;const head=e('div','head');
  head.append(btn('‹ 返回',()=>showPage('list'),'back-list'),e('strong','','章节目录'),btn('完成',closeDrawer));
  const actionsRow=e('div','directory-actions');
