@@ -3,3 +3,9 @@
 
 body.stsd-reading #chat > .mes[mesid]:not(.stsd-selected) { display:none !important; }
 body.stsd-reading #chat { scroll-behavior:auto !important; overflow-anchor:none !important; scroll-snap-type:none !important; }
+
+/* Resolve local artwork relative to the extension stylesheet, including renamed installs. */
+#stsd-root, body.stsd-reading #chat {
+  --stsd-lake-day: url("./assets/lake-day.jpg");
+  --stsd-lake-night: url("./assets/lake-night.jpg");
+}
