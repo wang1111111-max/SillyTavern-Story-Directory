@@ -1,9 +1,9 @@
-// Story Directory 1.7.17 — isolated reader controls, native message rendering.
+// Story Directory 1.7.18 — isolated reader controls, native message rendering.
 (()=>{
 // Story Directory 1.2.1 — bundled parser, no secondary module request.
 // Read-only parser: no HTML execution, no chat writes.
 function plainStory(raw){
- const text=stripThinking(raw).replace(/<(think|reasoning|analysis|thoughts?|cot)(?:\s[^>]*)?>[\s\S]*?<\/\1\s*>/gi,'');
+ const text=stripThinking(withoutPrelude(raw)).replace(/<(think|reasoning|analysis|thoughts?|cot)(?:\s[^>]*)?>[\s\S]*?<\/\1\s*>/gi,'');
  return text.replace(/<story-record(?:\s[^>]*)?>([\s\S]*?)<\/story-record\s*>/gi,(all,part)=>{
   if(!/##\s*Phase\b/i.test(part)||!/#\s*Step\s*\d/i.test(part))return all;
   const story=part.search(/<(?:content|game|story|maintext)(?:\s|>)/i);
@@ -13,6 +13,18 @@ function plainStory(raw){
 function stripThinking(raw) {
   return String(raw ?? '').replace(/<thinking\b[^>]*>[\s\S]*?<\/thinking\s*>/gi, '').replace(/<!--[\s\S]*?-->/g, '');
 }
+// Only discard a planning prefix when a separate story follows it.
+function preludeEnd(raw){
+ const close=/<\/prelude\s*>/i.exec(raw);
+ if(!close)return 0;
+ const end=close.index+close[0].length, prefix=raw.slice(0,close.index);
+ if(!/^\s*<prelude(?:\s[^>]*)?>/i.test(prefix)){
+  if(!/<\/step>\s*$/i.test(prefix)||!/(空一行|终止确认|书页附记检查)/.test(prefix)||/^\s*<(content|game|story)>/i.test(prefix))return 0;
+ }
+ const rest=raw.slice(end);
+ return /^\s*<(content|game|story|maintext)(?:\s[^>]*)?>/i.test(rest)&&clean(rest)?end:0;
+}
+function withoutPrelude(raw){return raw.slice(preludeEnd(raw));}
 function field(raw, tag) {
   return new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)<\\/${tag}\\s*>`, 'i').exec(raw)?.[1] ?? '';
 }
@@ -28,7 +40,7 @@ function characterNames(c) {
 }
 function validTag(tag){return /^[a-zA-Z一-龥][a-zA-Z0-9一-龥_-]{0,47}$/.test(tag);}
 function parseMessage(m, id, names=new Set(), tag='') {
-  const raw=String(m?.mes??''); const text=stripThinking(raw);
+  const raw=String(m?.mes??''); const text=stripThinking(m?.is_user?raw:withoutPrelude(raw));
   const isUser=Boolean(m?.is_user), isSystem=Boolean(m?.is_system);
   const systemNotice=/^(system|narrator system|系统|sillytavern)$/i.test(String(m?.name??'').trim()) || ['comment','system','narrator'].includes(m?.extra?.type);
   const isChar=!isUser && (!isSystem ? !systemNotice : Boolean(m?.gen_finished || m?.extra?.model || (!systemNotice && names.has(m?.name?.trim()))));
@@ -66,7 +78,7 @@ function matches(row,q,filter,marks) {
   return `${row.scene} ${row.title} ${row.preview}`.toLowerCase().includes(query) || row.searchable.includes(query);
 }
 
-const VERSION='1.7.17', NS='st-story-dir';
+const VERSION='1.7.18', NS='st-story-dir';
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
 const context=()=>globalThis.SillyTavern?.getContext?.();
 const chatKey=c=>JSON.stringify([c?.characterId??null,c?.groupId??null,c?.chatId??null]);
@@ -515,7 +527,7 @@ const optionsCSS=`
 function sourceText(m){return String(m?.mes||m?.extra?.display_text||'');}
 function comparable(s){return s.normalize('NFKC').replace(/[\s\p{P}\p{S}]/gu,'');}
 function storyText(m){
- const s=stripThinking(sourceText(m));
+ const s=stripThinking(m.is_user?sourceText(m):withoutPrelude(sourceText(m)));
  return s.replace(/<(script|style|RandomTheater|Theater|小剧场)\b[^>]*>[\s\S]*?<\/\1\s*>/gi,'')
  .replace(/```html[\s\S]*?```/gi,'').replace(/<[^>]+>/g,'');
 }
@@ -704,9 +716,15 @@ function tagHits(rule,body,i,text,ranges){
 function foldHeader(body,i){
  if(rows[i]?.isUser||exceptionFloors.has(i)||body.querySelector('.stsd-expand'))return;
 
- if(!rules.length&&(!prefs.headers||!repeated.size))return;
+ const raw=sourceText(context()?.chat?.[i]);
+ const cut=prefs.headers&&preludeEnd(raw);
+ if(!cut&&!rules.length&&(!prefs.headers||!repeated.size))return;
+ const visible=body.textContent;
+ const tail=cut&&/<\/prelude\s*>/i.exec(visible);
+ const nativeBlock=cut&&body.querySelector('prelude');
+ const allowInline=tail||nativeBlock||rules.length;
 
- const protectedContent='iframe,img,button,details,video,canvas,script,pre,code,style,svg,audio';
+ const protectedContent='iframe,img,button,video,canvas,script,pre,style,svg,audio'+(allowInline?'':',code')+(tail||nativeBlock?'':',details');
  const units=[];
  // Some themes render all disclaimer paragraphs inside one block.
  const known=key=>{
@@ -731,13 +749,20 @@ function foldHeader(body,i){
    if(n.matches(protectedContent)||n.querySelector(protectedContent))break;
    if(n.textContent.trim())units.push({n,key:compactHeader(n.textContent)});
   }
-  if(!rules.length&&units.length>40)break;
+  if(!cut&&!rules.length&&units.length>40)break;
  }
  // Resolve ranges within a single body. Never cross embedded media or a second start.
  const text=units.map(u=>u.key).join('');
  const bounds=new Set([0]);let offset=0;
  for(const u of units){u.from=offset;offset+=u.key.length;bounds.add(offset);}
  const ranges=[];
+ if(tail){
+  const end=compactHeader(visible.slice(0,tail.index+tail[0].length));
+  if(text.startsWith(end)&&/(空一行|终止确认|书页附记检查|<prelude>)/i.test(end)&&text.length>end.length)ranges.push([0,end.length]);
+ }else if(nativeBlock){
+  const key=compactHeader(nativeBlock.textContent);
+  if(key&&text.startsWith(key)&&text.length>key.length)ranges.push([0,key.length]);
+ }
  // Map normalized matches back to original offsets without rewriting native markup.
  let hay=text,positions=null;
  if(rules.length&&/\*\*|__|~~|[\u200b\ufeff]/.test(text)){
