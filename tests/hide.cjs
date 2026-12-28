@@ -95,6 +95,40 @@ async function run(width){
  modal.remove();await wait(60);assert(!q('.launch').hidden);
  d.querySelector('.inline-drawer-header').style.backgroundColor='rgb(64,165,153)';
  await click(q('.launch'));assert(q('.launch').hidden);assert(!q('.launch').openLayer);assert(q('.count').hidden);await jump(2);await wait(310);
+ if(width===390){
+  const originalFetch=w.fetch,original=JSON.stringify(chat);
+  Object.assign(c,{characterId:0,characters:[{name:'A',avatar:'A.png',chat:'test'}],getRequestHeaders:()=>({})});
+  let requests=0,finish;
+  w.fetch=async(url,options)=>{
+   const params=JSON.parse(options.body);
+   if(url==='/api/characters/chats')return {ok:true,json:()=>['test','old','old - Branch #2','slow','bad'].map(id=>({file_name:id+'.jsonl'}))};
+   assert.equal(url,'/api/chats/get');requests++;
+   if(params.file_name==='bad')return {ok:false,status:404};
+   if(params.file_name==='slow')await new Promise(r=>finish=r);
+   return {ok:true,json:()=>[{chat_metadata:{}},{name:'A',mes:'第一章',extra:{branches:params.file_name==='old'?['old - Branch #2']:[]}},{name:'A',mes:'<content>故事'+params.file_name+'</content>',is_system:true,gen_finished:1}]};
+  };
+  const menu=async()=>{await click(q('.dock button'));await click(q('.switch-chats'));};
+  const read=async name=>click([...root.querySelectorAll('.archive-item')].find(n=>n.querySelector('strong').textContent===name));
+  await menu();assert.equal(requests,0);await read('bad');assert(q('.archive-panel>.meta').textContent.includes('404'));
+  let formattedId;
+  c.messageFormatting=(raw,name,sys,user,id)=>{formattedId=id;return '<strong>'+raw+'</strong>'};
+  await read('slow');await read('old');finish();await wait(40);assert.equal(body(),'故事old');
+  await click(q('.turns button'));assert.equal(body(),'第一章');
+  assert(q('.open-native'));assert.equal(formattedId,-1);assert([...root.querySelectorAll('#stsd-fallback-message div')].some(n=>n.shadowRoot?.querySelector('.content strong')));
+  delete c.messageFormatting;
+  let opened=false;c.openCharacterChat=()=>{opened=true};w.confirm=()=>false;
+  await click(q('.open-native'));assert(!opened);delete c.openCharacterChat;w.confirm=()=>true;
+  await menu();assert.equal(q('.tree-origin').textContent,'↖ #0');
+  await click(q('.tree-toggle'));assert(!q('.tree-child'));await click(q('.tree-toggle'));
+  await read('old - Branch #2');assert.equal(body(),'故事old - Branch #2');
+  await menu();await read('old');assert.equal(body(),'第一章');assert.equal(requests,4);
+  await menu();await read('test');await wait(320);assert.equal(JSON.stringify(chat),original);assert.equal(c.chatId,'test');
+  await menu();await read('old - Branch #2');await click(q('.dock button:last-child'));
+  assert.equal(c.chatId,'test');assert.equal(JSON.stringify(chat),original);
+  assert(!q('#stsd-fallback-message'));assert.notEqual(ch.style.display,'none');
+  await click(q('.launch'));await wait(300);
+  delete c.characterId;delete c.characters;delete c.getRequestHeaders;w.fetch=originalFetch;await jump(2);await wait(320);
+ }
  if(process.argv[2]){await jump(593);console.log(width,'before',q('.current').textContent,ch.querySelector('.stsd-selected')?.textContent);return;}
  assert.equal(body(),full);assert.equal(q('.list').children.length,40);
  assert.equal(root.querySelectorAll('.drawer .settings-page details.options').length,5);
@@ -275,7 +309,7 @@ async function run(width){
  w.fetch=async (url,opts)=>({ok:true,json:async()=>{
   if(url.endsWith('discover'))return ['SillyTavern-Story-Directory','SillyTavern-Story-Directory-Test'].map(n=>({name:'third-party/'+n,type:'local'}));
   if(url.endsWith('update')){target=JSON.parse(opts.body).extensionName;return {isUpToDate:true};}
-  return {version:'1.7.18'};
+  return {version:'1.7.22'};
  }});
  await click([...settings.querySelectorAll('button')].find(n=>n.textContent.includes('仅更新此插件')));
  assert.equal(target,'SillyTavern-Story-Directory');
