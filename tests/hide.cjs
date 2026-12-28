@@ -118,7 +118,7 @@ async function run(width){
   delete c.messageFormatting;
   let opened=false;c.openCharacterChat=()=>{opened=true};w.confirm=()=>false;
   await click(q('.open-native'));assert(!opened);delete c.openCharacterChat;w.confirm=()=>true;
-  await menu();assert.equal(q('.tree-origin').textContent,'↖ #0');
+  await menu();assert.equal(q('.tree-origin').textContent,'回到分支起点 · #0');
   await click(q('.tree-toggle'));assert(!q('.tree-child'));await click(q('.tree-toggle'));
   await read('old - Branch #2');assert.equal(body(),'故事old - Branch #2');
   await menu();await read('old');assert.equal(body(),'第一章');assert.equal(requests,4);
@@ -175,7 +175,7 @@ async function run(width){
  changeTheme('night');assert.equal(q('.drawer').style.getPropertyValue('--bg'),'rgb(29,32,36)');assert(d.querySelector('#stsd-independent'));
  assert.notEqual(q('.drawer').style.getPropertyValue('--bar'),'rgb(64,165,153)');
  await click(q('.night-toggle'));assert.equal(appearance.value,'day');
- changeTheme('auto');assert(!d.querySelector('#stsd-independent'));assert(q('.night-toggle').hidden);
+ changeTheme('auto');assert(!d.querySelector('#stsd-independent'));assert(!q('.night-toggle').hidden);
  // A wallpaper prevents resolving an opaque background.
  const targets=[...ch.querySelectorAll('.mes_text')];
  const wallSaved=targets.map(el=>[el.style.backgroundColor,el.style.backgroundImage]);
@@ -309,7 +309,7 @@ async function run(width){
  w.fetch=async (url,opts)=>({ok:true,json:async()=>{
   if(url.endsWith('discover'))return ['SillyTavern-Story-Directory','SillyTavern-Story-Directory-Test'].map(n=>({name:'third-party/'+n,type:'local'}));
   if(url.endsWith('update')){target=JSON.parse(opts.body).extensionName;return {isUpToDate:true};}
-  return {version:'1.7.22'};
+  return {version:'1.7.25'};
  }});
  await click([...settings.querySelectorAll('button')].find(n=>n.textContent.includes('仅更新此插件')));
  assert.equal(target,'SillyTavern-Story-Directory');
