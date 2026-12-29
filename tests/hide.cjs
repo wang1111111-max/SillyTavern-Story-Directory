@@ -123,7 +123,10 @@ async function run(width){
   await read('old - Branch #2');assert.equal(body(),'故事old - Branch #2');
   await menu();await read('old');assert.equal(body(),'第一章');assert.equal(requests,4);
   await menu();await read('test');await wait(320);assert.equal(JSON.stringify(chat),original);assert.equal(c.chatId,'test');
-  await menu();await read('old - Branch #2');await click(q('.dock button:last-child'));
+  await menu();assert(!q('.tree-child'));
+  const find=q('.archive-tools input');find.value='Branch #2';find.dispatchEvent(new w.Event('input'));
+  assert(q('.tree-child'));assert.equal(requests,4);
+  await read('old - Branch #2');await click(q('.dock button:last-child'));
   assert.equal(c.chatId,'test');assert.equal(JSON.stringify(chat),original);
   assert(!q('#stsd-fallback-message'));assert.notEqual(ch.style.display,'none');
   await click(q('.launch'));await wait(300);
@@ -309,7 +312,7 @@ async function run(width){
  w.fetch=async (url,opts)=>({ok:true,json:async()=>{
   if(url.endsWith('discover'))return ['SillyTavern-Story-Directory','SillyTavern-Story-Directory-Test'].map(n=>({name:'third-party/'+n,type:'local'}));
   if(url.endsWith('update')){target=JSON.parse(opts.body).extensionName;return {isUpToDate:true};}
-  return {version:'1.7.25'};
+  return {version:'1.7.26'};
  }});
  await click([...settings.querySelectorAll('button')].find(n=>n.textContent.includes('仅更新此插件')));
  assert.equal(target,'SillyTavern-Story-Directory');
