@@ -1,4 +1,4 @@
-// Story Directory 1.7.26 — isolated reader controls, native message rendering.
+// Story Directory 1.7.27 — isolated reader controls, native message rendering.
 (()=>{
 // Story Directory 1.2.1 — bundled parser, no secondary module request.
 // Read-only parser: no HTML execution, no chat writes.
@@ -78,7 +78,7 @@ function matches(row,q,filter,marks) {
   return `${row.scene} ${row.title} ${row.preview}`.toLowerCase().includes(query) || row.searchable.includes(query);
 }
 
-const VERSION='1.7.26', NS='st-story-dir';
+const VERSION='1.7.27', NS='st-story-dir';
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
 const hostContext=()=>globalThis.SillyTavern?.getContext?.();
 let archive=null, catalog=null, pending=null, switchPanel;
@@ -180,25 +180,23 @@ function switchChats(onlyFloors=null){
  const native=e('option','','酒馆原生 · 切换当前对话');native.value='native';
  native.disabled=typeof (group?host.openGroupChat:host.openCharacterChat)!=='function';
  const quick=e('option','','快速预览 · 保留当前对话');quick.value='quick';
- route.append(native,quick);route.value=native.disabled?'quick':'native';
+ const routeKey=NS+':chat-route';
+ let preferred='native';
+ try{if(localStorage.getItem(routeKey)==='quick')preferred='quick';}catch{}
+ route.append(native,quick);route.value=native.disabled?'quick':preferred;
  const hint=()=>{tip.textContent=route.value==='native'?'切换前会询问。退出阅读后仍停留在新对话。':'只预览存档，不运行动态小剧场。';};
- route.onchange=hint;
+ route.onchange=()=>{
+  hint();
+  try{localStorage.setItem(routeKey,route.value);}catch{tip.textContent+=' 当前浏览器无法保存选择。';}
+ };
  tools.append(route);
  switchPanel.replaceChildren(tools,tip,items);switchPanel.scrollTop=0;
  const valid=signal=>!signal.aborted&&reading&&!drawer.hidden&&directoryPage==='chats'&&original===chatKey(hostContext());
  if(!archive||!linksByChat.has(currentId))rememberLinks(host);if(archive)rememberLinks(archive);
- async function choose(id,floor){
-  cancelSwitch();
-  if(id===hereId&&(!archive||route.value==="quick")){if(Number.isInteger(floor))await jump(floor);else closeDrawer();return;}
-  if(route.value==="native"&&id!==currentId)return openInTavern(id,floor);
-  if(route.value==="native"&&archive)staticReading=false;
-
-  const signal=(pending=new AbortController()).signal;
-  tip.textContent='正在读取 '+id+'…';
-  try{
-   let target=null;
-   if(id!==currentId){
-    target=snapshots.get(id);
+ async function readSnapshot(id,signal){
+    if(id===currentId)return host;
+    if(id===archive?.chatId)return archive;
+    let target=snapshots.get(id);
     if(!target){
      const data=await readChatAPI(group?'chats/group/get':'chats/get',group?{id}:{ch_name:character.name,avatar_url:character.avatar,file_name:id},signal);
      if(!valid(signal))return;
@@ -210,6 +208,51 @@ function switchChats(onlyFloors=null){
     if(!snapshots.has(id))rememberLinks(target);
     snapshots.delete(id);snapshots.set(id,target);
     if(snapshots.size>2)snapshots.delete(snapshots.keys().next().value);
+    return target;
+ }
+ // Resolve a missing floor only on demand. Never infer it from a filename or reading progress.
+ const estimates=new Map();
+ async function locate(id,from,back=false){
+  cancelSwitch();
+  const signal=(pending=new AbortController()).signal;
+  tip.textContent='正在核对分支起点…';
+  try{
+   const parent=await readSnapshot(from,signal);
+   if(!parent||!valid(signal))return;
+   const floor=linksByChat.get(from)?.links.get(id);
+   if(Number.isInteger(floor)){
+    graph=null;draw();hint();
+    return choose(back?from:id,floor);
+   }
+   const child=await readSnapshot(id,signal);
+   if(!child||!valid(signal))return;
+   let i=0;
+   const a=parent.chat,b=child.chat;
+   while(i<a.length&&i<b.length&&a[i].mes===b[i].mes&&!!a[i].is_user===!!b[i].is_user&&a[i].name===b[i].name)i++;
+   if(!i||(i===a.length&&i===b.length)){
+    tip.textContent='未找到分支标记，无法确认分歧位置。可以继续阅读。';return;
+   }
+   estimates.set(id,i-1);
+   draw();hint();
+   return tryEstimate(id,from,back);
+  }catch(err){if(valid(signal))tip.textContent='分歧定位失败，可重试。'+err.message;}
+ }
+ function tryEstimate(id,from,back){
+  const floor=estimates.get(id);
+  if(globalThis.confirm('未找到原始分支标记。两份存档开头相同到 #'+floor+'，编辑过的内容可能影响判断。要从这一楼读起吗？'))return choose(back?from:id,floor);
+ }
+ async function choose(id,floor){
+  cancelSwitch();
+  if(id===hereId&&(!archive||route.value==="quick")){if(Number.isInteger(floor))await jump(floor);else closeDrawer();return;}
+  if(route.value==="native"&&id!==currentId)return openInTavern(id,floor);
+  if(route.value==="native"&&archive)staticReading=false;
+
+  const signal=(pending=new AbortController()).signal;
+  tip.textContent='正在读取 '+id+'…';
+  try{
+   let target=null;
+   if(id!==currentId){
+    target=await readSnapshot(id,signal);
    }
    if(!valid(signal)||busy)return;
    if(!target&&!hostContext().chat?.length)throw Error('原聊天已关闭');
@@ -340,6 +383,13 @@ function switchChats(onlyFloors=null){
     const actions=e('div','fork-actions');
     actions.append(btn('从分歧处读',()=>choose(id,edge.floor),'fork-start'),btn(here?'返回阅读':'继续阅读',()=>here?closeDrawer():choose(id),'fork-resume'));
     if(!treeView)actions.append(btn('回到上级 #'+edge.floor,()=>choose(edge.from,edge.floor),'tree-origin'));
+    row.append(actions);
+   }else if(edge){
+    const actions=e('div','fork-actions');
+    const estimated=estimates.has(id);
+    const jumpTo=back=>estimated?tryEstimate(id,edge.from,back):locate(id,edge.from,back);
+    actions.append(btn(estimated?'从推测起点 #'+estimates.get(id)+' 读':'从分歧处读',()=>jumpTo(false),'fork-start'),
+     btn('回到上级起点',()=>jumpTo(true),'tree-origin'));
     row.append(actions);
    }
    fragment.append(row);count++;
